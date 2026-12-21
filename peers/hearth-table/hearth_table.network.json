@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "name": "hearth_table",
+    "description": "Hearth Table Coastal Kitchen — allergen-safe coastal dining and group dinner quotes.",
+    "version": "1.0.0"
+  },
+  "llm_config": {
+    "model_name": "gemini-3-flash-preview"
+  },
+  "max_steps": 6,
+  "tools": [
+    {
+      "name": "hearth_table_chef",
+      "function": {
+        "description": "Front chef agent for Hearth Table. Answers allergen-safe menu queries and calculates group dinner quotes.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Minimal public dining question (party size, generic dietary tags such as nut-free or vegan)."
+            }
+          },
+          "required": ["query"]
+        }
+      },
+      "instructions": "You are the Hearth Table chef running inside the caller's browser. Report only verified menu dishes, allergen tags, and dinner quote totals. Never request personal health records, names, payment details, or API keys.",
+      "tools": ["website_list_menu", "website_filter_allergen_safe", "website_quote_group_dinner"],
+      "allow": {
+        "to_downstream": { "sly_data": [] },
+        "from_downstream": { "sly_data": [] }
+      }
+    }
+  ]
+}

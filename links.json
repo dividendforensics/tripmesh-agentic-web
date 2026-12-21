@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "networks": {
+    "tripmesh_concierge": {
+      "harbor_stay": "./peers/harbor-stay/harbor_stay",
+      "hearth_table": "./peers/hearth-table/hearth_table",
+      "open_agentic_web": "https://worldwideagenticweb.org/wp-content/plugins/wwaw-agent-widget/assets/worldwide_agentic_web_widget/v1.0.9/worldwide_agentic_web_widget"
+    }
+  }
+}

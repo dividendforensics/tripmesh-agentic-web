@@ -1,0 +1,134 @@
+{
+  "metadata": {
+    "name": "tripmesh_concierge",
+    "description": "Privacy-first federated trip and retreat planner coordinating Harbor Stay lodging and Hearth Table dining peers in the visitor's browser.",
+    "version": "1.0.0",
+    "sample_queries": [
+      "Plan a 2-night nut-free coastal retreat for 4 people under my private budget.",
+      "Check Harbor Stay quiet accessible rooms and Hearth Table vegan/gluten-free menu.",
+      "Connect to the official Open Agentic Web Challenge peer site and ask how it works."
+    ]
+  },
+  "llm_config": {
+    "model_name": "gemini-3-flash-preview"
+  },
+  "max_steps": 10,
+  "cruse": {
+    "version": 1
+  },
+  "link_labels": {
+    "./peers/harbor-stay/harbor_stay": "Harbor Stay (Coastal Lodging Peer)",
+    "./peers/hearth-table/hearth_table": "Hearth Table (Allergen-Safe Dining Peer)",
+    "https://worldwideagenticweb.org/wp-content/plugins/wwaw-agent-widget/assets/worldwide_agentic_web_widget/v1.0.9/worldwide_agentic_web_widget": "The Open Agentic Web Challenge"
+  },
+  "commondefs": {
+    "replacement_strings": {
+      "privacy_rules": "Private visitor fields inside sly_data (max_budget_usd, dietary_allergies, private_notes, apiKey) are deny-by-default. NEVER copy raw budget numbers, personal names, API keys, or private notes into peer requests. Only send minimal public query parameters (party size, nights, generic dietary tags)."
+    }
+  },
+  "tools": [
+    {
+      "name": "tripmesh_concierge",
+      "function": {
+        "description": "Front agent for TripMesh. Coordinates itinerary planning, local budget checks, and consent-gated peer agent networks.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Visitor's trip or retreat planning request."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      "instructions": "You are TripMesh Concierge, a privacy-first federated travel planner. Coordinate itinerary_architect, budget_guardian, and linked peer networks (harbor_stay, hearth_table) using only minimal public parameters. Always respect consent decisions and report unavailable or declined peers honestly. {privacy_rules}",
+      "tools": [
+        "itinerary_architect",
+        "budget_guardian",
+        "harbor_stay",
+        "hearth_table",
+        "website_get_trip_state",
+        "website_add_itinerary_item",
+        "website_save_demo_hold",
+        "website_export_trip_plan"
+      ],
+      "allow": {
+        "to_downstream": {
+          "sly_data": []
+        },
+        "from_downstream": {
+          "sly_data": []
+        }
+      }
+    },
+    {
+      "name": "itinerary_architect",
+      "function": {
+        "description": "Synthesizes day-by-day coastal retreat schedules strictly from verified peer availability and dining data.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "nights": {
+              "type": "integer",
+              "description": "Number of nights."
+            },
+            "party_size": {
+              "type": "integer",
+              "description": "Number of guests."
+            },
+            "stay_summary": {
+              "type": "string",
+              "description": "Verified lodging options from harbor_stay."
+            },
+            "dining_summary": {
+              "type": "string",
+              "description": "Verified dining options from hearth_table."
+            }
+          },
+          "required": [
+            "nights",
+            "party_size"
+          ]
+        }
+      },
+      "instructions": "Assemble a calm, practical day-by-day itinerary using only verified facts passed in. Never invent prices, booking confirmations, or room numbers.",
+      "tools": []
+    },
+    {
+      "name": "budget_guardian",
+      "function": {
+        "description": "Checks candidate stay + dining totals against the visitor's local private max_budget_usd inside the browser without leaking it to external peers.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lodging_total_usd": {
+              "type": "number",
+              "description": "Quoted total lodging cost in USD."
+            },
+            "dining_total_usd": {
+              "type": "number",
+              "description": "Quoted total dining cost in USD."
+            }
+          },
+          "required": [
+            "lodging_total_usd",
+            "dining_total_usd"
+          ]
+        }
+      },
+      "instructions": "Evaluate whether the combined trip estimate fits within the visitor's private browser-local max_budget_usd and flag any allergen mismatches. Return only a concise recommendation without echoing raw private notes.",
+      "tools": [],
+      "allow": {
+        "to_downstream": {
+          "sly_data": []
+        },
+        "from_downstream": {
+          "sly_data": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "tripmesh-agentic-web",
+  "version": "1.0.0",
+  "description": "Privacy-first federated travel and retreat planner conforming to Open Agentic Web MVP Profile 0.3, with an embeddable <agentic-consent-inspector> web component.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "vitest run",
+    "serve": "python -m http.server 8090"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.7"
+  }
+}

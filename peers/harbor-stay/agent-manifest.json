@@ -1,0 +1,51 @@
+{
+  "brand": "Harbor Stay Coastal Lodging",
+  "spec_profile": "worldwide-agentic-web-mvp-0.3",
+  "networks": [
+    {
+      "name": "harbor_stay",
+      "front_man": "harbor_stay_host",
+      "hocon": "./harbor_stay.network.json",
+      "description": "Independent coastal guesthouse network exposing room inventory, step-free accessibility details, quiet-wing ratings, and simulated room holds.",
+      "tags": ["lodging", "coastal", "accessibility", "peer-network"],
+      "sample_queries": [
+        "Which quiet step-free rooms fit 4 guests for 2 nights?",
+        "Compare rates for Cedar Suite and Lantern Loft."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://local",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Read-mostly leaf lodging peer. Never requests caller sly_data or API keys."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "harbor_stay",
+        "front_man": "harbor_stay_host",
+        "aliases": ["harbor_stay"],
+        "url": "harbor_stay"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "direct_byok": true
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "agentTools": ["list_rooms", "check_availability", "create_room_hold"]
+  }
+}

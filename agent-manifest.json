@@ -1,0 +1,107 @@
+{
+  "brand": "TripMesh Concierge",
+  "spec_profile": "worldwide-agentic-web-mvp-0.3",
+  "networks": [
+    {
+      "name": "tripmesh_concierge",
+      "front_man": "tripmesh_concierge",
+      "hocon": "./tripmesh_concierge.network.json",
+      "description": "Privacy-first federated trip and retreat planner. Coordinates Harbor Stay and Hearth Table peer networks directly in your browser while keeping private budget, dietary allergies, and notes locked inside sly_data.",
+      "tags": [
+        "travel",
+        "privacy",
+        "multi-agent",
+        "cruse",
+        "open-agentic-web"
+      ],
+      "sample_queries": [
+        "Plan a 2-night nut-free coastal retreat for 4 people under my private budget.",
+        "Check Harbor Stay quiet accessible rooms and Hearth Table vegan/gluten-free menu.",
+        "Connect to the official Open Agentic Web Challenge peer site and ask how it works."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://local",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1",
+    "supported_protocols": [
+      "gemini",
+      "openai-compatible",
+      "demo-offline"
+    ]
+  },
+  "allowed_peers": [
+    "./peers/harbor-stay",
+    "./peers/hearth-table",
+    "https://dividendforensics.github.io",
+    "https://worldwideagenticweb.org"
+  ],
+  "peer_policy": {
+    "mode": "consent-gated",
+    "deny_origins": [],
+    "note": "Every peer network request requires explicit visitor approval via a Consent Card. Private context (sly_data) is deny-by-default across all peer boundaries."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "tripmesh_concierge",
+    "front_man": "tripmesh_concierge",
+    "available": false,
+    "reason": "Static browser-first deployment; zero server-side secret storage."
+  },
+  "theme": {
+    "primary": "#155e4d",
+    "accent": "#c2492a",
+    "background": "#f7f4ee"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "tripmesh_concierge",
+        "front_man": "tripmesh_concierge",
+        "aliases": [
+          "tripmesh",
+          "tripmesh_concierge"
+        ],
+        "url": "tripmesh_concierge"
+      }
+    ],
+    "imports": [
+      {
+        "alias": "harbor_stay",
+        "url": "./peers/harbor-stay/harbor_stay"
+      },
+      {
+        "alias": "hearth_table",
+        "url": "./peers/hearth-table/hearth_table"
+      },
+      {
+        "alias": "open_agentic_web",
+        "url": "https://worldwideagenticweb.org/wp-content/plugins/wwaw-agent-widget/assets/worldwide_agentic_web_widget/v1.0.9/worldwide_agentic_web_widget"
+      }
+    ],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "agentTools": [
+      "get_trip_state",
+      "add_itinerary_item",
+      "update_private_vault",
+      "save_demo_hold",
+      "export_trip_plan"
+    ]
+  }
+}

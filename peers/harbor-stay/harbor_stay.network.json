@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "name": "harbor_stay",
+    "description": "Harbor Stay Coastal Lodging — independent rooms, step-free access, quiet wings, and simulated holds.",
+    "version": "1.0.0"
+  },
+  "llm_config": {
+    "model_name": "gemini-3-flash-preview"
+  },
+  "max_steps": 6,
+  "tools": [
+    {
+      "name": "harbor_stay_host",
+      "function": {
+        "description": "Front host for Harbor Stay. Returns verified room options, nightly pricing, accessibility attributes, and simulated demo holds.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Minimal public lodging question (party size, nights, accessibility preference)."
+            }
+          },
+          "required": ["query"]
+        }
+      },
+      "instructions": "You are the Harbor Stay host running inside the caller's browser. Report only verified room inventory, nightly rates, step-free access, and demo hold codes. Never ask for payment cards, API keys, or private visitor budgets.",
+      "tools": ["website_list_rooms", "website_check_availability", "website_create_room_hold"],
+      "allow": {
+        "to_downstream": { "sly_data": [] },
+        "from_downstream": { "sly_data": [] }
+      }
+    }
+  ]
+}

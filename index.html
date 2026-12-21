@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TripMesh — Privacy-First Federated Travel &amp; Retreat Planner</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">TM</div>
+      <div>
+        <h1>TripMesh Concierge</h1>
+        <div class="subtitle">Open Agentic Web MVP Profile 0.3 · Browser-only · Zero server secrets</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="mode-badge" class="mode-badge">Keyless Demo Mode</span>
+      <button type="button" id="open-byok" class="btn secondary">Configure BYOK LLM</button>
+      <a href="./agent-manifest.json" class="btn ghost" target="_blank" rel="noopener">Manifest JSON</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Column: Private sly_data Vault + Trip Board -->
+    <aside class="col left-col">
+      <section class="card vault-card">
+        <div class="card-head">
+          <h2>Private <code>sly_data</code> Vault</h2>
+          <span class="lock-pill">🔒 Local Only</span>
+        </div>
+        <p class="helper">Stored in browser memory only. Stripped automatically before any peer call.</p>
+        <label class="field">
+          <span>Max Total Budget (USD)</span>
+          <input type="number" id="vault-budget" value="950" min="100" step="50" />
+        </label>
+        <label class="field">
+          <span>Dietary Allergies</span>
+          <input type="text" id="vault-allergies" value="nut-free, gluten-free" />
+        </label>
+        <label class="field">
+          <span>Private Notes</span>
+          <textarea id="vault-notes" rows="2">Prefer ground-floor quiet room; birthday surprise for Sam.</textarea>
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Trip Board &amp; Holds</h2>
+          <button type="button" id="export-plan" class="link-btn">Export JSON</button>
+        </div>
+        <div id="holds-list" class="mini-list">
+          <div class="empty-msg">No demo holds saved yet. Run a retreat scenario to generate verified options.</div>
+        </div>
+        <h3 class="subhead">Itinerary</h3>
+        <div id="itinerary-list" class="mini-list">
+          <div class="empty-msg">Empty itinerary.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Try a 1-Click Scenario</h2>
+        <div class="chip-stack">
+          <button type="button" class="scenario-btn" data-prompt="Plan a 2-night nut-free coastal retreat for 4 people under my private budget.">
+            2-night nut-free retreat for 4
+          </button>
+          <button type="button" class="scenario-btn" data-prompt="Check Harbor Stay quiet step-free rooms and Hearth Table vegan menu.">
+            Quiet step-free rooms + vegan menu
+          </button>
+          <button type="button" class="scenario-btn" data-peer-url="https://worldwideagenticweb.org/wp-content/plugins/wwaw-agent-widget/assets/worldwide_agentic_web_widget/v1.0.9/worldwide_agentic_web_widget">
+            Connect official Open Agentic Web peer
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Column: Federated Chat + CRUSE Cards + Peer Explorer -->
+    <section class="col center-col">
+      <div class="card peer-bar">
+        <div class="peer-bar-head">
+          <h2>Connect Any Open Agentic Web Peer</h2>
+          <div class="quick-peers">
+            <a href="./peers/harbor-stay/" target="_blank" rel="noopener">Harbor Stay ↗</a>
+            <a href="./peers/hearth-table/" target="_blank" rel="noopener">Hearth Table ↗</a>
+          </div>
+        </div>
+        <div class="peer-input-row">
+          <input type="text" id="peer-url-input" placeholder="https://example.org/path/network_name" value="./peers/harbor-stay/harbor_stay" />
+          <button type="button" id="inspect-peer-btn" class="btn primary">Inspect Peer</button>
+        </div>
+        <div id="peer-status" class="peer-status"></div>
+      </div>
+
+      <div class="card chat-card">
+        <div id="chat-log" class="chat-log"></div>
+        <form id="chat-form" class="chat-form">
+          <input type="text" id="chat-input" placeholder="Ask TripMesh to plan lodging, allergen-safe dining, or check budget..." autocomplete="off" />
+          <button type="submit" class="btn primary">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Right Column: Community Web Component -->
+    <aside class="col right-col">
+      <agentic-consent-inspector id="inspector"></agentic-consent-inspector>
+      <section class="card compact">
+        <h2>Self-Conformance</h2>
+        <div id="self-check" class="check-list">Checking root &amp; peer manifests...</div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- BYOK Settings Modal -->
+  <dialog id="byok-dialog" class="modal">
+    <form method="dialog" id="byok-form">
+      <h2>Configure Bring-Your-Own-Key (BYOK)</h2>
+      <p class="helper">Your key is saved in <code>sessionStorage</code> only, sent directly to your chosen LLM router, and <strong>never shared with peer sites</strong>.</p>
+      <label class="field">
+        <span>Inference Router</span>
+        <select id="byok-router">
+          <option value="demo">Keyless Demo Mode (no key required)</option>
+          <option value="gemini">Google Gemini (AI Studio Free/Paid)</option>
+          <option value="otari">Mozilla Otari (OpenAI-compatible)</option>
+          <option value="openai">OpenAI</option>
+          <option value="ollama">Local Ollama (127.0.0.1:11434)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Model ID (optional)</span>
+        <input type="text" id="byok-model" placeholder="gemini-3-flash-preview" />
+      </label>
+      <label class="field">
+        <span>API Key</span>
+        <input type="password" id="byok-key" placeholder="Paste key (kept in sessionStorage only)" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="byok-cancel" class="btn ghost">Cancel</button>
+        <button type="submit" class="btn primary">Save Settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

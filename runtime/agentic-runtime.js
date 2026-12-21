@@ -1,0 +1,360 @@
+/**
+ * TripMesh Open Agentic Web Runtime (MVP Profile 0.3)
+ * Pure ES module — zero external dependencies, runs identically in browsers and Node.js tests.
+ */
+
+export function validateManifest(manifest) {
+  const checks = [];
+  const errors = [];
+
+  const check = (id, label, condition, detail) => {
+    checks.push({ id, label, ok: Boolean(condition), detail });
+    if (!condition) {
+      errors.push(`${label}: ${detail}`);
+    }
+  };
+
+  check("manifest-object", "Valid JSON object", manifest && typeof manifest === "object", "Manifest must be a JSON object.");
+  const networks = Array.isArray(manifest?.networks) ? manifest.networks : [];
+  check("manifest-networks", "Published networks list", networks.length > 0, "At least one network entry is required.");
+
+  const first = networks[0];
+  check("manifest-name", "Network name declared", typeof first?.name === "string" && first.name.trim().length > 0, "networks[0].name is required.");
+  check("manifest-front-man", "Front agent declared", typeof first?.front_man === "string" && first.front_man.trim().length > 0, "networks[0].front_man is required.");
+  check("manifest-hocon", "Network definition location", typeof first?.hocon === "string" && first.hocon.trim().length > 0, "networks[0].hocon URL or path is required.");
+  check("manifest-router", "LLM router metadata", manifest?.llm_router && typeof manifest.llm_router === "object", "llm_router metadata should be present for pluggable inference.");
+  check("manifest-policy", "Peer policy declared", manifest?.peer_policy && typeof manifest.peer_policy === "object", "peer_policy metadata is required for trust boundaries.");
+
+  return { ok: errors.length === 0, checks, errors };
+}
+
+export function validateNetwork(network, expectedFrontMan) {
+  const checks = [];
+  const errors = [];
+
+  const check = (id, label, condition, detail) => {
+    checks.push({ id, label, ok: Boolean(condition), detail });
+    if (!condition) {
+      errors.push(`${label}: ${detail}`);
+    }
+  };
+
+  check("network-object", "Valid network object", network && typeof network === "object", "Network definition must be a JSON object.");
+  check("network-metadata", "Metadata description", typeof network?.metadata?.description === "string" && network.metadata.description.length > 0, "metadata.description is required.");
+  const tools = Array.isArray(network?.tools) ? network.tools : [];
+  check("network-tools", "Agent tools array", tools.length > 0, "tools[] must declare at least one agent.");
+
+  const names = tools.map((t) => t?.name).filter((n) => typeof n === "string");
+  const uniqueNames = new Set(names);
+  check("network-unique", "Unique agent names", names.length === uniqueNames.size && names.length > 0, "Each agent in tools[] must have a unique name.");
+
+  if (expectedFrontMan) {
+    check("network-front-man", "Front agent exists", uniqueNames.has(expectedFrontMan), `front_man '${expectedFrontMan}' must exist in tools[].`);
+  }
+
+  const frontAgent = expectedFrontMan
+    ? tools.find((t) => t?.name === expectedFrontMan)
+    : tools[0];
+  const hasSlyRule =
+    frontAgent?.allow &&
+    frontAgent.allow.to_downstream &&
+    Array.isArray(frontAgent.allow.to_downstream.sly_data);
+  check(
+    "network-sly-rule",
+    "Deny-by-default sly_data rule",
+    hasSlyRule,
+    "Front agent declares allow.to_downstream.sly_data array."
+  );
+
+  return { ok: errors.length === 0, checks, errors };
+}
+
+/**
+ * Per MVP Profile 0.3 §3.2:
+ * A peer URL's final path component is the requested network name, and the
+ * preceding path is the site base hosting `agent-manifest.json`.
+ */
+export function resolvePeerReference(peerUrl, baseHref = "https://example.invalid/") {
+  if (typeof peerUrl !== "string" || peerUrl.trim().length === 0) {
+    throw new Error("Peer URL must be a non-empty string.");
+  }
+  const absolute = new URL(peerUrl.trim(), baseHref);
+  const segments = absolute.pathname.split("/").filter(Boolean);
+  if (segments.length === 0) {
+    throw new Error(`Peer URL '${peerUrl}' is missing a network name path segment.`);
+  }
+  const networkName = decodeURIComponent(segments.pop());
+  const basePath = segments.length > 0 ? `/${segments.join("/")}/` : "/";
+  const siteBase = `${absolute.origin}${basePath}`;
+  const manifestUrl = new URL("agent-manifest.json", siteBase).toString();
+  return {
+    peerUrl: absolute.toString(),
+    origin: absolute.origin,
+    siteBase,
+    manifestUrl,
+    networkName
+  };
+}
+
+/**
+ * Deny-by-default private context filter.
+ * Only keys explicitly listed in `allowedFields` may cross a site boundary.
+ */
+export function filterSlyData(slyData, allowedFields = []) {
+  const allowSet = new Set(Array.isArray(allowedFields) ? allowedFields : []);
+  const forwarded = {};
+  const redactedKeys = [];
+
+  if (slyData && typeof slyData === "object") {
+    for (const [key, value] of Object.entries(slyData)) {
+      if (allowSet.has(key)) {
+        forwarded[key] = value;
+      } else if (value !== undefined && value !== null && String(value).length > 0) {
+        redactedKeys.push(key);
+      }
+    }
+  }
+  return { forwarded, redactedKeys };
+}
+
+export class AgenticWebRuntime {
+  constructor(options = {}) {
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+    this.maxSteps = options.maxSteps ?? 10;
+    this.maxDepth = options.maxDepth ?? 3;
+    this.maxPeerCalls = options.maxPeerCalls ?? 5;
+    this.allowedOrigins = new Set(options.allowedOrigins ?? []);
+    this.requestConsent = options.requestConsent ?? (async () => "approve-once");
+    this.requestWriteConfirmation = options.requestWriteConfirmation ?? (async () => true);
+    this.onTrace = options.onTrace ?? (() => undefined);
+    this.baseHref = options.baseHref ?? (globalThis.location?.href ?? "http://127.0.0.1:8090/");
+    this.stepCount = 0;
+    this.peerCallCount = 0;
+  }
+
+  emit(kind, message, data = {}) {
+    const event = {
+      timestamp: new Date().toISOString(),
+      kind,
+      message,
+      ...data
+    };
+    this.onTrace(event);
+    return event;
+  }
+
+  resetBudgets() {
+    this.stepCount = 0;
+    this.peerCallCount = 0;
+  }
+
+  consumeStep(label) {
+    this.stepCount += 1;
+    if (this.stepCount > this.maxSteps) {
+      throw new Error(`Execution budget exceeded (${this.maxSteps} steps) at ${label}.`);
+    }
+  }
+
+  async inspectPeer(peerUrl, options = {}) {
+    const ref = resolvePeerReference(peerUrl, this.baseHref);
+    const { forwarded, redactedKeys } = filterSlyData(
+      options.slyData ?? {},
+      options.allowedSlyFields ?? []
+    );
+
+    if (redactedKeys.length > 0) {
+      this.emit("sly_data.redacted", `Locked ${redactedKeys.length} private field(s) in browser before contacting ${ref.origin}.`, {
+        origin: ref.origin,
+        networkName: ref.networkName,
+        redactedKeys,
+        sharedFields: Object.keys(forwarded)
+      });
+    }
+
+    const purpose = options.purpose ?? `Fetch manifest and network definition for '${ref.networkName}'.`;
+    if (!this.allowedOrigins.has(ref.origin)) {
+      this.emit("peer.consent.requested", `Consent requested for ${ref.networkName} (${ref.origin}).`, {
+        origin: ref.origin,
+        networkName: ref.networkName,
+        purpose,
+        redactedKeys
+      });
+      const decision = await this.requestConsent({
+        origin: ref.origin,
+        networkName: ref.networkName,
+        manifestUrl: ref.manifestUrl,
+        purpose,
+        requestPreview: options.requestPreview ?? purpose,
+        redactedKeys,
+        sharedFields: Object.keys(forwarded)
+      });
+      if (decision === "decline") {
+        this.emit("peer.consent.denied", `Visitor declined contact with ${ref.origin} (${ref.networkName}).`, {
+          origin: ref.origin,
+          networkName: ref.networkName
+        });
+        return { ok: false, declined: true, ref, reason: "The user declined contact with this peer origin." };
+      }
+      if (decision === "allow-origin") {
+        this.allowedOrigins.add(ref.origin);
+      }
+      this.emit("peer.consent.approved", `Visitor approved ${ref.networkName} (${decision}).`, {
+        origin: ref.origin,
+        networkName: ref.networkName,
+        decision
+      });
+    }
+
+    this.peerCallCount += 1;
+    if (this.peerCallCount > this.maxPeerCalls) {
+      throw new Error(`Peer call budget exceeded (${this.maxPeerCalls}).`);
+    }
+
+    const startMs = Date.now();
+    const manifestRes = await this.fetchImpl(ref.manifestUrl, {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit"
+    });
+    if (!manifestRes.ok) {
+      this.emit("peer.error", `Failed to fetch ${ref.manifestUrl} (HTTP ${manifestRes.status}).`, {
+        origin: ref.origin,
+        networkName: ref.networkName
+      });
+      return { ok: false, ref, reason: `HTTP ${manifestRes.status} fetching agent-manifest.json` };
+    }
+    const manifest = await manifestRes.json();
+    const manifestCheck = validateManifest(manifest);
+
+    // Exact network name match per MVP Profile 0.3 §3.2 item 5
+    const entry = (manifest.networks ?? []).find((n) => n.name === ref.networkName);
+    if (!entry) {
+      this.emit("peer.error", `Exact network '${ref.networkName}' not found in manifest (failed closed).`, {
+        origin: ref.origin,
+        networkName: ref.networkName
+      });
+      return {
+        ok: false,
+        ref,
+        manifest,
+        manifestCheck,
+        reason: `Network '${ref.networkName}' was not found in peer manifest (failed closed).`
+      };
+    }
+
+    const networkUrl = new URL(entry.hocon, ref.siteBase).toString();
+    const netRes = await this.fetchImpl(networkUrl, {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit"
+    });
+    if (!netRes.ok) {
+      return { ok: false, ref, manifest, manifestCheck, reason: `HTTP ${netRes.status} fetching network definition` };
+    }
+    const network = await netRes.json();
+    const networkCheck = validateNetwork(network, entry.front_man);
+    const latencyMs = Date.now() - startMs;
+
+    this.emit("peer.network.loaded", `Loaded ${ref.networkName} from ${ref.origin} (${latencyMs}ms).`, {
+      origin: ref.origin,
+      networkName: ref.networkName,
+      frontMan: entry.front_man,
+      latencyMs,
+      conformant: manifestCheck.ok && networkCheck.ok
+    });
+
+    return {
+      ok: true,
+      ref,
+      manifest,
+      network,
+      entry,
+      networkUrl,
+      manifestCheck,
+      networkCheck,
+      conformanceOk: manifestCheck.ok && networkCheck.ok,
+      redactedKeys,
+      latencyMs
+    };
+  }
+
+  async executeLocalAction(actionDef, handler, args) {
+    this.consumeStep(`action:${actionDef.name}`);
+    if (actionDef.effect === "write") {
+      const approved = await this.requestWriteConfirmation({
+        actionName: actionDef.name,
+        purpose: actionDef.purpose,
+        effect: actionDef.effect,
+        args
+      });
+      if (!approved) {
+        this.emit("action.cancelled", `Visitor declined write action '${actionDef.name}'.`, {
+          actionName: actionDef.name
+        });
+        return { ok: false, cancelled: true, reason: "Visitor declined this write action." };
+      }
+    }
+    const result = await handler(args);
+    this.emit("action.executed", `Executed local action '${actionDef.name}' (${actionDef.effect}).`, {
+      actionName: actionDef.name,
+      effect: actionDef.effect,
+      ok: Boolean(result?.ok)
+    });
+    return result;
+  }
+
+  async callByokLlm({ router, apiKey, model, systemPrompt, userPrompt }) {
+    if (!apiKey || router === "demo") {
+      return null;
+    }
+    if (router === "gemini") {
+      const targetModel = model || "gemini-3-flash-preview";
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
+      const res = await this.fetchImpl(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature: 0.4 }
+        })
+      });
+      if (!res.ok) {
+        throw new Error(`Gemini API returned HTTP ${res.status}. Check key or free-tier quota.`);
+      }
+      const data = await res.json();
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    }
+
+    const baseUrl =
+      router === "otari"
+        ? "https://api.otari.ai/api/v1"
+        : router === "ollama"
+          ? "http://127.0.0.1:11434/v1"
+          : "https://api.openai.com/v1";
+    const endpoint = `${baseUrl}/chat/completions`;
+    const headers = { "Content-Type": "application/json" };
+    if (router !== "ollama") {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+    const res = await this.fetchImpl(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: model || (router === "otari" ? "alibaba/qwen3.8-flash" : "gpt-4o-mini"),
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt }
+        ]
+      })
+    });
+    if (!res.ok) {
+      throw new Error(`LLM router (${router}) returned HTTP ${res.status}.`);
+    }
+    const data = await res.json();
+    return data?.choices?.[0]?.message?.content ?? "";
+  }
+}

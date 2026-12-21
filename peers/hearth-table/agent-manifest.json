@@ -1,0 +1,51 @@
+{
+  "brand": "Hearth Table Coastal Kitchen",
+  "spec_profile": "worldwide-agentic-web-mvp-0.3",
+  "networks": [
+    {
+      "name": "hearth_table",
+      "front_man": "hearth_table_chef",
+      "hocon": "./hearth_table.network.json",
+      "description": "Allergen-tagged coastal restaurant and group retreat catering peer network (vegan, gluten-free, nut-free, dairy-free) with transparent per-person quotes.",
+      "tags": ["dining", "allergens", "catering", "peer-network"],
+      "sample_queries": [
+        "Which dishes are both nut-free and gluten-free for 4 guests?",
+        "Quote a 2-day group dinner package with vegan options."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://local",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Read-mostly leaf dining peer. Uses only minimal generic dietary flags — never stores names or private notes."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "hearth_table",
+        "front_man": "hearth_table_chef",
+        "aliases": ["hearth_table"],
+        "url": "hearth_table"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "direct_byok": true
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "agentTools": ["list_menu", "filter_allergen_safe", "quote_group_dinner"]
+  }
+}

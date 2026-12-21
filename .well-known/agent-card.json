@@ -1,0 +1,31 @@
+{
+  "name": "TripMesh Concierge",
+  "description": "Privacy-first federated trip and retreat planner running entirely in the browser with deny-by-default sly_data isolation and consent-gated peer discovery.",
+  "url": "https://dividendforensics.github.io/tripmesh-agentic-web/",
+  "version": "1.0.0",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "defaultInputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "federated-retreat-planning",
+      "name": "Federated Retreat Planning",
+      "description": "Coordinates Harbor Stay and Hearth Table peer networks via consent cards while keeping private budget and notes local."
+    },
+    {
+      "id": "privacy-redaction-audit",
+      "name": "Private Context (sly_data) Guard",
+      "description": "Visualizes exact fields shared versus redacted across cross-site agent hops."
+    }
+  ]
+}
