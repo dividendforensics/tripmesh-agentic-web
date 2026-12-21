@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AgenticWebRuntime,
   filterSlyData,
-  resolvePeerReference
+  resolvePeerReference,
+  validateNetwork
 } from "../runtime/agentic-runtime.js";
 import { check_availability } from "../peers/harbor-stay/site-actions.js";
 import { filter_allergen_safe, quote_group_dinner } from "../peers/hearth-table/site-actions.js";
@@ -120,5 +121,27 @@ describe("AgenticWebRuntime", () => {
     const quote = quote_group_dinner({ guests: 4, dinners: 2, requiredTags: ["nut-free"] });
     expect(quote.estimatedTotalUsd).toBeGreaterThan(0);
     expect(quote.holdCode).toBe("HT-4G-2D");
+  });
+
+  it("treats omitted sly_data allowlist as implicit deny-by-default and rejects wildcard '*'", () => {
+    const implicitDeny = validateNetwork(
+      {
+        metadata: { description: "Implicit deny-by-default network" },
+        tools: [{ name: "front_guide" }]
+      },
+      "front_guide"
+    );
+    expect(implicitDeny.ok).toBe(true);
+    expect(implicitDeny.errors).toEqual([]);
+
+    const wildcard = validateNetwork(
+      {
+        metadata: { description: "Unsafe wildcard network" },
+        tools: [{ name: "front_guide", allow: { to_downstream: { sly_data: ["*"] } } }]
+      },
+      "front_guide"
+    );
+    expect(wildcard.ok).toBe(false);
+    expect(wildcard.errors.some((e) => e.includes("Wildcard"))).toBe(true);
   });
 });

@@ -55,15 +55,22 @@ export function validateNetwork(network, expectedFrontMan) {
   const frontAgent = expectedFrontMan
     ? tools.find((t) => t?.name === expectedFrontMan)
     : tools[0];
-  const hasSlyRule =
-    frontAgent?.allow &&
-    frontAgent.allow.to_downstream &&
-    Array.isArray(frontAgent.allow.to_downstream.sly_data);
+  const rawSly = frontAgent?.allow?.to_downstream?.sly_data;
+  const hasValidSlyRule =
+    rawSly === undefined || (Array.isArray(rawSly) && !rawSly.includes("*"));
+  const slyDetail =
+    rawSly === undefined
+      ? "Implicit deny-by-default (no sly_data forwarded downstream)."
+      : Array.isArray(rawSly)
+        ? rawSly.includes("*")
+          ? "Wildcard '*' is forbidden in allow.to_downstream.sly_data."
+          : `Explicit allowlist declared (${rawSly.length} key(s)).`
+        : "allow.to_downstream.sly_data must be an array of explicit keys or omitted.";
   check(
     "network-sly-rule",
     "Deny-by-default sly_data rule",
-    hasSlyRule,
-    "Front agent declares allow.to_downstream.sly_data array."
+    hasValidSlyRule,
+    slyDetail
   );
 
   return { ok: errors.length === 0, checks, errors };
@@ -127,6 +134,7 @@ export class AgenticWebRuntime {
     this.requestConsent = options.requestConsent ?? (async () => "approve-once");
     this.requestWriteConfirmation = options.requestWriteConfirmation ?? (async () => true);
     this.onTrace = options.onTrace ?? (() => undefined);
+    this.onBudget = options.onBudget ?? (() => undefined);
     this.baseHref = options.baseHref ?? (globalThis.location?.href ?? "http://127.0.0.1:8090/");
     this.stepCount = 0;
     this.peerCallCount = 0;
@@ -146,10 +154,12 @@ export class AgenticWebRuntime {
   resetBudgets() {
     this.stepCount = 0;
     this.peerCallCount = 0;
+    this.onBudget(this.stepCount, this.maxSteps);
   }
 
   consumeStep(label) {
     this.stepCount += 1;
+    this.onBudget(this.stepCount, this.maxSteps);
     if (this.stepCount > this.maxSteps) {
       throw new Error(`Execution budget exceeded (${this.maxSteps} steps) at ${label}.`);
     }
@@ -209,6 +219,7 @@ export class AgenticWebRuntime {
     if (this.peerCallCount > this.maxPeerCalls) {
       throw new Error(`Peer call budget exceeded (${this.maxPeerCalls}).`);
     }
+    this.consumeStep(`peer:${ref.networkName}`);
 
     const startMs = Date.now();
     const manifestRes = await this.fetchImpl(ref.manifestUrl, {

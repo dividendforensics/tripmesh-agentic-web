@@ -60,6 +60,9 @@ const runtime = new AgenticWebRuntime({
     inspector.addEvent(event);
     inspector.setBudget(runtime.stepCount, runtime.maxSteps);
   },
+  onBudget(used, max) {
+    inspector.setBudget(used, max);
+  },
   requestConsent(detail) {
     return inspector.requestConsent(detail);
   },
@@ -348,7 +351,7 @@ async function handleTripPrompt(prompt) {
       ? `<div class="choice-row">
           <button type="button" class="choice-btn" data-act="hold-stay">Save Demo Hold: ${escapeHtml(bestRoom.name)}</button>
           <button type="button" class="choice-btn" data-act="hold-dine">Save Demo Dinner Hold (${escapeHtml(dineData.holdCode)})</button>
-          <button type="button" class="choice-btn" data-act="add-plan">Add Day 1–2 to Itinerary</button>
+          <button type="button" class="choice-btn" data-act="add-plan">Add Day 1 Plan to Itinerary</button>
         </div>`
       : "";
 
