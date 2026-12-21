@@ -1,5 +1,5 @@
 import "./components/agentic-consent-inspector.js";
-import { AgenticWebRuntime, validateManifest, validateNetwork } from "./runtime/agentic-runtime.js";
+import { AgenticWebRuntime, validateManifest, validateNetwork } from "./runtime/agentic-runtime.js?v=2";
 import { SITE_ACTIONS, createSiteActionHandlers } from "./site-actions.js";
 import { check_availability, create_room_hold } from "./peers/harbor-stay/site-actions.js";
 import { filter_allergen_safe, quote_group_dinner } from "./peers/hearth-table/site-actions.js";
