@@ -44,7 +44,8 @@ export function filter_allergen_safe({ requiredTags = ["nut-free"] } = {}) {
 
 export function quote_group_dinner({ guests = 4, dinners = 2, requiredTags = ["nut-free"] } = {}) {
   const { safeDishes } = filter_allergen_safe({ requiredTags });
-  const pool = safeDishes.length > 0 ? safeDishes : HEARTH_MENU;
+  if (!safeDishes.length) return {ok:false, demoOnly:true, reason:"No sample dish matches every requested tag; no quote or hold was created.", safeDishes:[]};
+  const pool = safeDishes;
   const avgPrice = Math.round(pool.reduce((sum, d) => sum + d.priceUsd, 0) / pool.length);
   const estimatedTotalUsd = avgPrice * guests * dinners;
   return {

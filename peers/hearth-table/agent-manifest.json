@@ -7,7 +7,12 @@
       "front_man": "hearth_table_chef",
       "hocon": "./hearth_table.network.json",
       "description": "Allergen-tagged coastal restaurant and group retreat catering peer network (vegan, gluten-free, nut-free, dairy-free) with transparent per-person quotes.",
-      "tags": ["dining", "allergens", "catering", "peer-network"],
+      "tags": [
+        "dining",
+        "allergens",
+        "catering",
+        "peer-network"
+      ],
       "sample_queries": [
         "Which dishes are both nut-free and gluten-free for 4 guests?",
         "Quote a 2-day group dinner package with vegan options."
@@ -31,12 +36,16 @@
       {
         "network": "hearth_table",
         "front_man": "hearth_table_chef",
-        "aliases": ["hearth_table"],
+        "aliases": [
+          "hearth_table"
+        ],
         "url": "hearth_table"
       }
     ],
     "imports": [],
-    "link_updates": { "mode": "browser-local" }
+    "link_updates": {
+      "mode": "browser-local"
+    }
   },
   "deployment": {
     "mode": "static",
@@ -46,6 +55,11 @@
   "actions": {
     "version": 1,
     "module": "./site-actions.js",
-    "agentTools": ["list_menu", "filter_allergen_safe", "quote_group_dinner"]
+    "agentTools": [
+      "list_menu",
+      "filter_allergen_safe",
+      "quote_group_dinner"
+    ],
+    "bridge": "./bridge/action-bridge.html"
   }
 }

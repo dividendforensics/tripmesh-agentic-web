@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "hearth_table",
-    "description": "Hearth Table Coastal Kitchen — allergen-safe coastal dining and group dinner quotes.",
+    "description": "Hearth Table Coastal Kitchen — allergen-safe coastal dining and group dinner quotes. Synthetic demonstration data; no actual booking or payment.",
     "version": "1.0.0"
   },
   "llm_config": {
@@ -21,15 +21,37 @@
               "description": "Minimal public dining question (party size, generic dietary tags such as nut-free or vegan)."
             }
           },
-          "required": ["query"]
+          "required": [
+            "query"
+          ]
         }
       },
-      "instructions": "You are the Hearth Table chef running inside the caller's browser. Report only verified menu dishes, allergen tags, and dinner quote totals. Never request personal health records, names, payment details, or API keys.",
-      "tools": ["website_list_menu", "website_filter_allergen_safe", "website_quote_group_dinner"],
+      "instructions": "You are the Hearth Table chef running inside the caller's browser. Report only verified menu dishes, allergen tags, and dinner quote totals. Never request personal health records, names, payment details, or API keys. All listed products, rates, availability and hold codes are synthetic demonstration data, not live supplier quotes or bookings. Do not present menu labels as a medical safety guarantee. If no option meets the requirements, return no match; never substitute an incompatible option.",
+      "tools": [
+        "website_list_menu",
+        "website_filter_allergen_safe",
+        "website_quote_group_dinner"
+      ],
       "allow": {
-        "to_downstream": { "sly_data": [] },
-        "from_downstream": { "sly_data": [] }
+        "to_downstream": {
+          "sly_data": []
+        },
+        "from_downstream": {
+          "sly_data": []
+        }
       }
+    },
+    {
+      "name": "website_list_menu",
+      "toolbox": "website_list_menu"
+    },
+    {
+      "name": "website_filter_allergen_safe",
+      "toolbox": "website_filter_allergen_safe"
+    },
+    {
+      "name": "website_quote_group_dinner",
+      "toolbox": "website_quote_group_dinner"
     }
   ]
 }
