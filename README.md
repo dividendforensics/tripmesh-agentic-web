@@ -47,3 +47,8 @@ npm run serve   # Opens static site on http://127.0.0.1:8090/
 
 ## License
 [MIT](LICENSE)
+
+## Interoperability repair (live verification pending)
+- Three networks resolve all references under the reference runtime validator as of upstream commit c1083748806d7c1d84fea06e85142630c39f73cb. Read-only public bridges expose only synthetic catalog facts and a demo scope. The root private state and writes are never shared.
+- Invalid room IDs and unavailable menu-tag combinations fail closed. Dietary labels are applied locally. Missing peers do not produce a misleading within-budget result.
+- This is still synthetic data, not a real travel supplier, reservation, or medical safety guarantee. The actual cross-origin browser handshake, official full judging run, and deployed verification are still pending; do not treat local validation as a live interoperability pass. Local Vitest suite: npm ci; npm test.

@@ -1,4 +1,5 @@
 import "./components/agentic-consent-inspector.js";
+import { parseTripParams } from "./runtime/trip-params.js";
 import { AgenticWebRuntime, validateManifest, validateNetwork } from "./runtime/agentic-runtime.js?v=2";
 import { SITE_ACTIONS, createSiteActionHandlers } from "./site-actions.js";
 import { check_availability, create_room_hold } from "./peers/harbor-stay/site-actions.js";
@@ -147,24 +148,6 @@ function renderCruseTable(title, columns, rows) {
   </div>`;
 }
 
-function parseTripParams(prompt) {
-  const guestMatch = /(\d+)\s*(?:people|guests|persons)/i.exec(prompt);
-  const nightMatch = /(\d+)\s*(?:night|nights)/i.exec(prompt);
-  const requireStepFree = /step-free|wheelchair|ground-floor|accessible/i.test(prompt);
-  const tags = [];
-  for (const tag of ["nut-free", "gluten-free", "vegan", "dairy-free"]) {
-    if (prompt.toLowerCase().includes(tag)) {
-      tags.push(tag);
-    }
-  }
-  return {
-    guests: guestMatch ? Number(guestMatch[1]) : 4,
-    nights: nightMatch ? Number(nightMatch[1]) : 2,
-    requireStepFree,
-    dietaryTags: tags.length > 0 ? tags : ["nut-free"]
-  };
-}
-
 async function runSelfConformanceCheck() {
   const checks = [
     { label: "Root TripMesh", manifest: "./agent-manifest.json" },
@@ -233,7 +216,8 @@ async function handleTripPrompt(prompt) {
   runtime.resetBudgets();
   runtime.consumeStep("plan:parse_request");
   const slyData = readVaultFromDom();
-  const params = parseTripParams(prompt);
+  const params = parseTripParams(prompt, slyData.dietary_allergies);
+  if (!params.ok) { appendAgentMessage("TripMesh Concierge", `<p>${escapeHtml(params.reason)}</p>`); return; }
 
   // 1. Contact Harbor Stay peer (Consent Card + sly_data redaction)
   const stayPeer = await runtime.inspectPeer("./peers/harbor-stay/harbor_stay", {
@@ -246,7 +230,7 @@ async function handleTripPrompt(prompt) {
   const dinePeer = await runtime.inspectPeer("./peers/hearth-table/hearth_table", {
     slyData,
     allowedSlyFields: [],
-    purpose: `Filter menu for tags [${params.dietaryTags.join(", ")}] and quote group dinners (no personal names or notes sent).`
+    purpose: "Load sample public menu. Private dietary labels are evaluated locally, not sent to the peer."
   });
 
   if (stayPeer.declined && dinePeer.declined) {
@@ -290,11 +274,12 @@ async function handleTripPrompt(prompt) {
       dinners: params.nights,
       requiredTags: params.dietaryTags
     });
+    if (!dineData.ok) { parts.push(`<p class="helper">${escapeHtml(dineData.reason)}</p>`); dineData = null; }
     const rows = safeMenu.safeDishes.map((d) => [d.name, `$${d.priceUsd}`, d.tags.join(", ")]);
     parts.push(
       renderCruseTable(
-        `Hearth Table · Safe Dishes (${params.dietaryTags.join(", ")})`,
-        ["Dish", "Price", "Verified Tags"],
+        "Hearth Table · Sample menu-label matches (not medical safety assurance)",
+        ["Dish", "Price", "Sample Tags"],
         rows
       )
     );
@@ -305,15 +290,16 @@ async function handleTripPrompt(prompt) {
   // Local-only budget check (NEVER sent to peers!)
   const bestRoom = stayData?.matches?.[0] ?? null;
   const estLodging = bestRoom ? bestRoom.totalUsd : 0;
-  const estDining = dineData ? dineData.estimatedTotalUsd : 0;
+  const estDining = dineData?.ok ? dineData.estimatedTotalUsd : 0;
   const combined = estLodging + estDining;
   const budgetCap = slyData.max_budget_usd || 0;
   const pct = budgetCap > 0 ? Math.min(100, Math.round((combined / budgetCap) * 100)) : 0;
-  const over = budgetCap > 0 && combined > budgetCap;
+  const budgetComplete = Boolean(bestRoom && dineData?.ok && budgetCap > 0);
+  const over = budgetComplete && combined > budgetCap;
 
   const budgetHtml = `<div class="cruse-card">
     <div class="cruse-title">Local budget_guardian Check (Private · Never Shared)</div>
-    <div>Estimated total: <strong>$${combined}</strong> (Lodging $${estLodging} + Dining $${estDining}) vs private cap <strong>$${budgetCap}</strong> — <strong style="color:${over ? "#c2492a" : "#155e4d"};">${over ? "OVER BUDGET" : "WITHIN BUDGET"}</strong></div>
+    <div>Estimated total: <strong>$${combined}</strong> (Lodging $${estLodging} + Dining $${estDining}) vs private cap <strong>$${budgetCap}</strong> — <strong style="color:${over ? "#c2492a" : "#155e4d"};">${!budgetComplete ? "INCOMPLETE ESTIMATE — NOT ASSESSED" : over ? "OVER BUDGET" : "WITHIN BUDGET"}</strong></div>
     <div class="budget-meter"><div class="budget-fill ${over ? "over" : ""}" style="width:${pct}%;"></div></div>
   </div>`;
 
@@ -328,11 +314,11 @@ async function handleTripPrompt(prompt) {
         systemPrompt:
           "You are TripMesh Concierge. Write a crisp 2-3 sentence coastal retreat recommendation strictly from the verified peer facts provided. Never invent prices or mention API keys.",
         userPrompt: JSON.stringify({
-          prompt,
+          prompt: "Summarize the synthetic lodging and dining options only; do not infer private details.",
           room: bestRoom,
           dining: dineData,
           combinedUsd: combined,
-          withinPrivateBudget: !over
+          withinPrivateBudget: budgetComplete ? !over : null
         })
       });
       if (llmText) {
@@ -400,7 +386,7 @@ async function handleTripPrompt(prompt) {
       await runtime.executeLocalAction(def, actionHandlers.add_itinerary_item, {
         day: "Day 1",
         time: "18:30",
-        title: `Allergen-safe dinner: ${dineData.safeDishes[0] || "Chef selection"} (Hearth Table)`,
+        title: `Sample menu-label match: ${dineData.safeDishes[0] || "Chef selection"} (Hearth Table)`,
         source: "hearth_table"
       });
     });

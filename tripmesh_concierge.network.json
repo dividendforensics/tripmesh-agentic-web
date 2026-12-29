@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "tripmesh_concierge",
-    "description": "Privacy-first federated trip and retreat planner coordinating Harbor Stay lodging and Hearth Table dining peers in the visitor's browser.",
+    "description": "Privacy-first federated trip and retreat planner coordinating Harbor Stay lodging and Hearth Table dining peers in the visitor's browser. Synthetic demonstration data; no actual booking or payment.",
     "version": "1.0.0",
     "sample_queries": [
       "Plan a 2-night nut-free coastal retreat for 4 people under my private budget.",
@@ -17,9 +17,8 @@
     "version": 1
   },
   "link_labels": {
-    "./peers/harbor-stay/harbor_stay": "Harbor Stay (Coastal Lodging Peer)",
-    "./peers/hearth-table/hearth_table": "Hearth Table (Allergen-Safe Dining Peer)",
-    "https://worldwideagenticweb.org/wp-content/plugins/wwaw-agent-widget/assets/worldwide_agentic_web_widget/v1.0.9/worldwide_agentic_web_widget": "The Open Agentic Web Challenge"
+    "https://dividendforensics.github.io/tripmesh-agentic-web/peers/harbor-stay/harbor_stay": "Harbor Stay (sample coastal lodging)",
+    "https://dividendforensics.github.io/tripmesh-agentic-web/peers/hearth-table/hearth_table": "Hearth Table (sample dining)"
   },
   "commondefs": {
     "replacement_strings": {
@@ -44,16 +43,18 @@
           ]
         }
       },
-      "instructions": "You are TripMesh Concierge, a privacy-first federated travel planner. Coordinate itinerary_architect, budget_guardian, and linked peer networks (harbor_stay, hearth_table) using only minimal public parameters. Always respect consent decisions and report unavailable or declined peers honestly. {privacy_rules}",
+      "instructions": "You are TripMesh Concierge, a privacy-first federated travel planner. Coordinate itinerary_architect, budget_guardian, and linked peer networks (harbor_stay, hearth_table) using only minimal public parameters. Always respect consent decisions and report unavailable or declined peers honestly. {privacy_rules} Public remote callers can read the demo scope, and ask the sample lodging and dining peers using minimal consented public parameters. No real booking, real availability, or guaranteed allergen safety is available. Do not claim access to another visitor’s state or private budget. Never use website_update_private_vault to collect or transfer private information; this action is local-only and requires the visitor to explicitly enter values on the TripMesh page. The local-page-only itinerary, holds, and private budgeting features are not exposed across the bridge. For facts about the demo limitations, call website_get_public_demo_scope. If a local action is unavailable, say so.",
       "tools": [
         "itinerary_architect",
         "budget_guardian",
-        "harbor_stay",
-        "hearth_table",
+        "https://dividendforensics.github.io/tripmesh-agentic-web/peers/harbor-stay/harbor_stay",
+        "https://dividendforensics.github.io/tripmesh-agentic-web/peers/hearth-table/hearth_table",
         "website_get_trip_state",
         "website_add_itinerary_item",
         "website_save_demo_hold",
-        "website_export_trip_plan"
+        "website_export_trip_plan",
+        "website_get_public_demo_scope",
+        "website_update_private_vault"
       ],
       "allow": {
         "to_downstream": {
@@ -119,7 +120,7 @@
           ]
         }
       },
-      "instructions": "Evaluate whether the combined trip estimate fits within the visitor's private browser-local max_budget_usd and flag any allergen mismatches. Return only a concise recommendation without echoing raw private notes.",
+      "instructions": "Only compare totals with a cap explicitly provided for this local invocation. If the cap is unavailable say budget cannot be assessed. Never invent or infer a cap and never disclose private data; the TripMesh page performs the actual budget calculation locally.",
       "tools": [],
       "allow": {
         "to_downstream": {
@@ -129,6 +130,30 @@
           "sly_data": []
         }
       }
+    },
+    {
+      "name": "website_get_trip_state",
+      "toolbox": "website_get_trip_state"
+    },
+    {
+      "name": "website_add_itinerary_item",
+      "toolbox": "website_add_itinerary_item"
+    },
+    {
+      "name": "website_save_demo_hold",
+      "toolbox": "website_save_demo_hold"
+    },
+    {
+      "name": "website_export_trip_plan",
+      "toolbox": "website_export_trip_plan"
+    },
+    {
+      "name": "website_get_public_demo_scope",
+      "toolbox": "website_get_public_demo_scope"
+    },
+    {
+      "name": "website_update_private_vault",
+      "toolbox": "website_update_private_vault"
     }
   ]
 }

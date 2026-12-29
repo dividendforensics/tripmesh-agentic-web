@@ -32,8 +32,6 @@
     ]
   },
   "allowed_peers": [
-    "./peers/harbor-stay",
-    "./peers/hearth-table",
     "https://dividendforensics.github.io",
     "https://worldwideagenticweb.org"
   ],
@@ -101,7 +99,9 @@
       "add_itinerary_item",
       "update_private_vault",
       "save_demo_hold",
-      "export_trip_plan"
-    ]
+      "export_trip_plan",
+      "get_public_demo_scope"
+    ],
+    "bridge": "./bridge/action-bridge.html"
   }
 }

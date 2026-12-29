@@ -1,0 +1,1 @@
+Bundled bridge modules and bridge HTML copied from Cognizant AI Labs agentic-web commit c1083748806d7c1d84fea06e85142630c39f73cb (Apache-2.0, see runtime/LICENSE.txt). Original TripMesh parts remain MIT. Bridge-actions.js and local modifications created for TripMesh. No real hotel, restaurant or reservation service is represented.

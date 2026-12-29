@@ -3,7 +3,12 @@
  * All state stays strictly inside browser memory / sessionStorage.
  */
 
+export function getPublicDemoScope() {
+  return { ok: true, demoOnly: true, source: "TripMesh synthetic demonstration", capabilities: ["sample lodging comparison", "sample menu-tag filtering", "private local budget calculation on the visitor's own page"], limitations: ["No real bookings or payment", "No live supplier inventory", "No access to another visitor's itinerary, notes, budget or API keys", "Menu tags are synthetic and not a real allergy-safety guarantee"] };
+}
+
 export const SITE_ACTIONS = [
+  { name: "get_public_demo_scope", purpose: "Read public synthetic demonstration capabilities and limitations; no visitor state.", effect: "read", inputSchema: {type:"object", properties:{}, additionalProperties:false} },
   {
     name: "get_trip_state",
     purpose: "Read the visitor's current itinerary items and confirmed demo holds (private vault fields masked).",
@@ -69,6 +74,7 @@ export const SITE_ACTIONS = [
 
 export function createSiteActionHandlers(stateStore) {
   return {
+    get_public_demo_scope() { return getPublicDemoScope(); },
     get_trip_state() {
       const state = stateStore.getPublicState();
       return {

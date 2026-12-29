@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="agent-manifest" href="./agent-manifest.json" />
   <title>TripMesh — Privacy-First Federated Travel &amp; Retreat Planner</title>
   <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
@@ -12,7 +13,7 @@
       <div class="brand-mark" aria-hidden="true">TM</div>
       <div>
         <h1>TripMesh Concierge</h1>
-        <div class="subtitle">Open Agentic Web MVP Profile 0.3 · Browser-only · Zero server secrets</div>
+        <div class="subtitle">Open Agentic Web MVP Profile 0.3 · Synthetic demo only · Browser-only</div>
       </div>
     </div>
     <div class="top-actions">
@@ -95,8 +96,8 @@
       <div class="card chat-card">
         <div id="chat-log" class="chat-log"></div>
         <form id="chat-form" class="chat-form">
-          <input type="text" id="chat-input" placeholder="Ask TripMesh to plan lodging, allergen-safe dining, or check budget..." autocomplete="off" />
-          <button type="submit" class="btn primary">Send</button>
+          <input type="text" id="chat-input" data-agent-check="input" placeholder="Ask TripMesh to plan lodging, sample menu-label filtering, or check budget..." autocomplete="off" />
+          <button type="submit" data-agent-check="send" class="btn primary">Send</button>
         </form>
       </div>
     </section>
