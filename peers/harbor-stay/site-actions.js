@@ -50,7 +50,8 @@ export function check_availability({ guests = 2, nights = 2, requireStepFree = f
 }
 
 export function create_room_hold({ roomId = "cedar-suite", nights = 2 } = {}) {
-  const room = HARBOR_ROOMS.find((r) => r.id === roomId) ?? HARBOR_ROOMS[0];
+  const room = HARBOR_ROOMS.find((r) => r.id === roomId);
+  if (!room) return {ok:false,demoOnly:true,reason:"Unknown sample room; no simulated hold created."};
   return {
     ok: true,
     demoOnly: true,

@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "harbor_stay",
-    "description": "Harbor Stay Coastal Lodging — independent rooms, step-free access, quiet wings, and simulated holds.",
+    "description": "Harbor Stay Coastal Lodging — independent rooms, step-free access, quiet wings, and simulated holds. Synthetic demonstration data; no actual booking or payment.",
     "version": "1.0.0"
   },
   "llm_config": {
@@ -21,15 +21,37 @@
               "description": "Minimal public lodging question (party size, nights, accessibility preference)."
             }
           },
-          "required": ["query"]
+          "required": [
+            "query"
+          ]
         }
       },
-      "instructions": "You are the Harbor Stay host running inside the caller's browser. Report only verified room inventory, nightly rates, step-free access, and demo hold codes. Never ask for payment cards, API keys, or private visitor budgets.",
-      "tools": ["website_list_rooms", "website_check_availability", "website_create_room_hold"],
+      "instructions": "You are the Harbor Stay host running inside the caller's browser. Report only verified room inventory, nightly rates, step-free access, and demo hold codes. Never ask for payment cards, API keys, or private visitor budgets. All listed products, rates, availability and hold codes are synthetic demonstration data, not live supplier quotes or bookings. Do not present menu labels as a medical safety guarantee. If no option meets the requirements, return no match; never substitute an incompatible option.",
+      "tools": [
+        "website_list_rooms",
+        "website_check_availability",
+        "website_create_room_hold"
+      ],
       "allow": {
-        "to_downstream": { "sly_data": [] },
-        "from_downstream": { "sly_data": [] }
+        "to_downstream": {
+          "sly_data": []
+        },
+        "from_downstream": {
+          "sly_data": []
+        }
       }
+    },
+    {
+      "name": "website_list_rooms",
+      "toolbox": "website_list_rooms"
+    },
+    {
+      "name": "website_check_availability",
+      "toolbox": "website_check_availability"
+    },
+    {
+      "name": "website_create_room_hold",
+      "toolbox": "website_create_room_hold"
     }
   ]
 }
