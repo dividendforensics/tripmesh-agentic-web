@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "tripmesh_concierge",
+      "front_man": "tripmesh_concierge",
+      "aliases": [
+        "tripmesh",
+        "tripmesh_concierge"
+      ],
+      "url": "tripmesh_concierge"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

@@ -1,0 +1,743 @@
+--- a/peers/harbor-stay/runtime/action-transport.js
++++ b/peers/harbor-stay/runtime/action-transport.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ import { ActionRegistry, cloneData, pickSlyData, plain, validateData } from "./actions.js";
+ import { registerFormActions, watchHostForms } from "./form-actions.js";
+@@ -201,6 +202,8 @@
+     const caller = event.origin;
+     const allowed = [...registry.entries.values()].filter(e => e.availability !== "local-only" && (e.callerOrigins.includes(caller) || e.callerOrigins.includes("*")));
+     const port = event.ports[0]; const seen = new Set(); let busy = false;
++    // Never evict a used ID on a live connection. Reconnect after the fixed limit.
++    const maxRequestIds = 1024;
+     port.onmessage = async ({ data }) => {
+       const id = data?.id;
+       if (!Number.isSafeInteger(id)) return;
+@@ -216,7 +219,7 @@
+         if (entry.effect !== "read" || entry.availability === "top-level") {
+           if (window.top !== window || !window.opener) throw new Error("This action requires its own confirmation window.");
+         }
+-        if (typeof request.requestId !== "string" || request.requestId.length > 200 || seen.has(request.requestId)) throw new Error("Invalid or repeated request ID.");
++        if (typeof request.requestId !== "string" || request.requestId.length > 200 || !request.requestId.trim() || seen.size >= maxRequestIds || seen.has(request.requestId)) throw new Error("Invalid or repeated request ID.");
+         validateData(entry.inputSchema, request.args);
+         busy = true;
+         try {
+--- a/peers/hearth-table/runtime/action-transport.js
++++ b/peers/hearth-table/runtime/action-transport.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ import { ActionRegistry, cloneData, pickSlyData, plain, validateData } from "./actions.js";
+ import { registerFormActions, watchHostForms } from "./form-actions.js";
+@@ -201,6 +202,8 @@
+     const caller = event.origin;
+     const allowed = [...registry.entries.values()].filter(e => e.availability !== "local-only" && (e.callerOrigins.includes(caller) || e.callerOrigins.includes("*")));
+     const port = event.ports[0]; const seen = new Set(); let busy = false;
++    // Never evict a used ID on a live connection. Reconnect after the fixed limit.
++    const maxRequestIds = 1024;
+     port.onmessage = async ({ data }) => {
+       const id = data?.id;
+       if (!Number.isSafeInteger(id)) return;
+@@ -216,7 +219,7 @@
+         if (entry.effect !== "read" || entry.availability === "top-level") {
+           if (window.top !== window || !window.opener) throw new Error("This action requires its own confirmation window.");
+         }
+-        if (typeof request.requestId !== "string" || request.requestId.length > 200 || seen.has(request.requestId)) throw new Error("Invalid or repeated request ID.");
++        if (typeof request.requestId !== "string" || request.requestId.length > 200 || !request.requestId.trim() || seen.size >= maxRequestIds || seen.has(request.requestId)) throw new Error("Invalid or repeated request ID.");
+         validateData(entry.inputSchema, request.args);
+         busy = true;
+         try {
+--- a/runtime/action-transport.js
++++ b/runtime/action-transport.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ import { ActionRegistry, cloneData, pickSlyData, plain, validateData } from "./actions.js";
+ import { registerFormActions, watchHostForms } from "./form-actions.js";
+@@ -201,6 +202,8 @@
+     const caller = event.origin;
+     const allowed = [...registry.entries.values()].filter(e => e.availability !== "local-only" && (e.callerOrigins.includes(caller) || e.callerOrigins.includes("*")));
+     const port = event.ports[0]; const seen = new Set(); let busy = false;
++    // Never evict a used ID on a live connection. Reconnect after the fixed limit.
++    const maxRequestIds = 1024;
+     port.onmessage = async ({ data }) => {
+       const id = data?.id;
+       if (!Number.isSafeInteger(id)) return;
+@@ -216,7 +219,7 @@
+         if (entry.effect !== "read" || entry.availability === "top-level") {
+           if (window.top !== window || !window.opener) throw new Error("This action requires its own confirmation window.");
+         }
+-        if (typeof request.requestId !== "string" || request.requestId.length > 200 || seen.has(request.requestId)) throw new Error("Invalid or repeated request ID.");
++        if (typeof request.requestId !== "string" || request.requestId.length > 200 || !request.requestId.trim() || seen.size >= maxRequestIds || seen.has(request.requestId)) throw new Error("Invalid or repeated request ID.");
+         validateData(entry.inputSchema, request.args);
+         busy = true;
+         try {
+--- a/runtime/actions.js
++++ b/runtime/actions.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // Site-owned executable capabilities. Agent output is data, never executable code.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ export const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+@@ -161,7 +162,9 @@
+   }
+   async execute(plan, confirm, invocationId) {
+     // Confirm the immutable complete payload before any action begins.
+-    if (!await confirm(plan.map(({ entry, args }) => ({ action: entry.name, description: entry.description, origin: new URL(entry.base).origin, effect: entry.effect, arguments: cloneData(args) })))) return null;
++    if (typeof confirm !== "function") return null;
++    plan = plan.map(item => ({...item, args: cloneData(item.args)}));
++    if ((await confirm(plan.map(({ entry, args }) => ({ action: entry.name, description: entry.description, origin: new URL(entry.base).origin, effect: entry.effect, arguments: cloneData(args) })))) !== true) return null;
+     const receipts = [];
+     for (let i = 0; i < plan.length; i++) {
+       const { entry, args } = plan[i];
+--- a/runtime/engine.js
++++ b/runtime/engine.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ // engine.js — top-level orchestration: load a published network from an origin,
+ // compile it (HOCON -> filter chain -> validate -> AgentNetwork), and run it. Owns
+@@ -10,6 +11,7 @@
+ import { ToolSandbox } from "./sandbox.js";
+ import { TraceBus } from "./trace.js";
+ import { fetchManifest, fetchText, resolveUrl, RemoteRegistry } from "./remote.js";
++import { PeerBoundary } from "./peer-boundary.js"; // TripMesh
+ import { DeadlineClock, runAgent, toolFailure } from "./runner.js";
+ import { McpClient } from "./mcp.js";
+ import { fallbackModel, normalizeModelName } from "./model.js";
+@@ -124,7 +126,7 @@
+     // Private context kept for this chat: the keys the front agent's
+     // allow.to_upstream.sly_data names. In memory only, never in history or storage.
+     this.slyData = {};
+-    this.consent = new Map(); // peerOrigin -> "always" (remembered approvals)
++    this.consent = new Map(); // Compatibility with callers clearing old grants. Never reused.
+     this.consentTail = Promise.resolve(); // one visitor dialog at a time (askVisitor)
+     this.onConsent = null; // UI hook: async (info) => "allow"|"always"|"decline"
+     this.onLinkRequired = null; // UI hook: async ({reference,...}) => peer URL|null
+@@ -180,18 +182,14 @@
+     return pending;
+   }
+ 
+-  // Ask the user to approve contacting another hosted network. Remembers
+-  // "always" per origin; defaults to allow when no UI hook is attached (headless).
++  // Ask afresh for every action, even when two networks use the same origin.
+   async requestConsent(info, composition = null) {
+     return this.askVisitor(async () => {
+-      if (this.consent.get(info.peerOrigin) === "always") return "allow";
+-      if (typeof this.onConsent !== "function") return "allow";
++      if (typeof this.onConsent !== "function") return "decline";
+       const decision = await this.onConsent(info);
+-      if (decision === "always") { this.consent.set(info.peerOrigin, "always"); return "allow"; }
+-      if (decision === "allow" || decision === "decline") return decision;
+-      // An unknown hook answer must not open a cross-site call.
+-      console.warn(`onConsent answered ${JSON.stringify(decision)}; treated as "decline"`);
+-      return "decline";
++      // Older read-only dialogs could answer "always". Limit it to this file.
++      if (decision === "always" && info.once === true && info.phase === "read-file") return "allow";
++      return decision === "allow" ? "allow" : "decline";
+     }, composition);
+   }
+ 
+@@ -246,11 +244,11 @@
+     }
+   }
+ 
+-  async _compile(base, manifest, entry, { isTop = false } = {}) {
++  async _compile(base, manifest, entry, { isTop = false, boundary = null } = {}) {
+     const hoconUrl = resolveUrl(base, entry.hocon);
+-    const text = await fetchText(hoconUrl);
++    const text = await fetchText(hoconUrl, boundary);
+     const config = parseHocon(text);
+-    const publishedLinks = await this._loadPublishedLinks(base, entry.name || entry.hocon);
++    const publishedLinks = await this._loadPublishedLinks(base, entry.name || entry.hocon, boundary);
+     config.links = { ...(config.links || {}), ...publishedLinks };
+     const network = new AgentNetwork(config, entry.name || entry.hocon);
+     // Validation gate: a network with structural errors must never run. (Warnings
+@@ -298,9 +296,10 @@
+     }
+   }
+ 
+-  async _loadPublishedLinks(base, networkName) {
++  async _loadPublishedLinks(base, networkName, boundary = null) {
+     try {
+-      const resp = await fetch(resolveUrl(base, "/links.json"), { cache: "no-store", credentials: "omit" });
++      const resp = boundary ? await boundary.fetch(resolveUrl(base, "/links.json"), "its links", { cache: "no-store" })
++        : await fetch(resolveUrl(base, "/links.json"), { cache: "no-store", credentials: "omit" });
+       if (!resp.ok) return {};
+       const doc = await resp.json();
+       return doc?.networks?.[networkName] || {};
+@@ -345,7 +344,8 @@
+     }
+     const requested = parsed.pathname.endsWith("/") ? "" : parsed.pathname.split("/").filter(Boolean).pop() || "";
+     const origin = (requested ? new URL("./", parsed).href : `${parsed.origin}${parsed.pathname}`).replace(/\/$/, "");
+-    const { manifest } = await fetchManifest(origin);
++    // TripMesh: the visitor typed this address, so only its own origin is contacted.
++    const { manifest } = await fetchManifest(origin, new PeerBoundary(origin, async () => "decline"));
+     const networks = manifest.networks || [];
+     const norm = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+     let entry = requested ? networks.find((item) => item.name === requested) : null;
+@@ -441,8 +441,9 @@
+       isTop: !!isTop,
+       frontMan: network.findFrontMan(),
+       onAnswerDelta: isTop ? (t) => self.onAnswerDelta?.(t) : undefined,
+-      resolveRemote: (ref, callChain, parentSpan) => self.resolveRemote(ref, callChain || chain, parentSpan, manifest, base),
+-      resolveMcp: (ref, parentSpan) => self.resolveMcp(ref, parentSpan, slyData, manifest),
++      resolveRemote: (ref, callChain, parentSpan) => self.resolveRemote(ref, callChain || chain, parentSpan, manifest, base, composition),
++      askPeerOrigin: (host, what) => self.askPeerOrigin(host, what, composition), // TripMesh
++      resolveMcp: (ref, parentSpan) => self.resolveMcp(ref, parentSpan, slyData, manifest, isTop),
+       resolveLink: (ref, parentSpan) => self.resolveLink(ref, network, base, parentSpan, composition, manifest),
+       requestConsent: (info) => self.requestConsent(info, composition),
+       confirmWebsiteActions: (items) => self.askVisitor(() => self.onActionConfirm(items), composition),
+@@ -489,7 +490,17 @@
+   // fetch-and-run-locally: turn a peer URL into a runnable Session. A relative URL is
+   // read against sourceBase, the folder of the network that lists it, the same way as
+   // runner.js's cycle check (RemoteRegistry.peerOf).
+-  async resolveRemote(ref, chain, parentSpan, sourceManifest, sourceBase = this.top.base) {
++  // TripMesh: ask about one more origin that a partner's files name. With no way to ask,
++  // the answer is no.
++  async askPeerOrigin(host, what, composition = null) {
++    if (typeof this.onConsent !== "function") return "decline";
++    return this.requestConsent({
++      kind: "network", phase: "read-file", once: true, peerLabel: `${host}, another site the partner uses for ${what}`, peerOrigin: host,
++      requestText: `(load ${what}; your request is not sent there)`, est: { totalTokens: 0, costText: null },
++    }, composition);
++  }
++
++  async resolveRemote(ref, chain, parentSpan, sourceManifest, sourceBase = this.top.base, composition = null) {
+     const { folder: origin, name: lastSeg } = RemoteRegistry.peerOf(ref, sourceBase);
+     this._assertAllowedPeer(origin, sourceManifest); // per-hop publish-time policy gate
+     this.registry.checkCycle(chain, origin, lastSeg);
+@@ -505,7 +516,10 @@
+     });
+     let session;
+     try {
+-      const { manifest, base } = await fetchManifest(origin);
++      // TripMesh: the visitor agreed to this partner's origin only. Every other origin its
++      // files name is asked about first, and redirects are refused.
++      const boundary = new PeerBoundary(origin, (host, what) => this.askPeerOrigin(host, what, composition));
++      const { manifest, base } = await fetchManifest(origin, boundary);
+       // Fail closed: only run the exact published network that was requested —
+       // never silently fall back to a different (e.g. networks[0]) network.
+       const entry = manifest.networks.find((n) => n.name === lastSeg);
+@@ -517,7 +531,8 @@
+         hocon: resolveUrl(base, entry.hocon),
+         toolBundle: manifest.coded_tools?.bundle ? resolveUrl(base, manifest.coded_tools.bundle) : null,
+       };
+-      const { network, bundleUrl, integrity, llm } = await this._compile(base, manifest, entry);
++      if (fetchedUrls.toolBundle) await boundary.allow(fetchedUrls.toolBundle, "its tool code");
++      const { network, bundleUrl, integrity, llm } = await this._compile(base, manifest, entry, { boundary });
+       await registerRemoteActions(this.actions, { base, network: network.name }, manifest);
+       this.trace.end(fetchSpan, { network: network.name, fetchedUrls, peerOrigin: hostOf(origin), brand: manifest.brand });
+       session = new Session(this, { network, base, bundleUrl, integrity, manifest, llm, fetchedUrls, brand: manifest.brand });
+@@ -531,13 +546,15 @@
+ 
+   // Resolve an MCP tool reference (string URL or { url, tools }) to a cached
+   // MCP client. The browser acts as MCP client to a hosted MCP server.
+-  async resolveMcp(ref, parentSpan, slyData, sourceManifest) {
++  async resolveMcp(ref, parentSpan, slyData, sourceManifest, isTop = true) {
+     const url = typeof ref === "string" ? ref : ref.url;
++    PeerBoundary.checked(url); // TripMesh: refuse plain non-loopback http or URL credentials
+     this._assertAllowedPeer(url, sourceManifest); // same per-hop policy gate as peer networks
+     if (!this._mcpClients) this._mcpClients = new Map();
+     let client = this._mcpClients.get(url);
+     if (!client) {
+-      const headers = (slyData && slyData.http_headers && slyData.http_headers[url]) || {};
++      // TripMesh: never forward caller sly_data.http_headers from a partner network (!isTop).
++      const headers = isTop ? ((slyData && slyData.http_headers && slyData.http_headers[url]) || {}) : {};
+       client = new McpClient({ url, trace: this.trace, headers });
+       this._mcpClients.set(url, client);
+     }
+@@ -599,6 +616,10 @@
+ 
+   async runTurn(userText, { slyData, interaction, _streamToken, _turnControl } = {}) {
+     if (!this.top) await this.loadTop();
++    // Transient provider errors (e.g. HTTP 503) pause retries within one turn,
++    // not permanently across subsequent user-initiated turns.
++    this.top?.llm?.resetGuard?.();
++    for (const remote of this._remotes?.values?.() ?? []) remote?.llm?.resetGuard?.();
+     const runSpan = this.trace.start("run", { origin: hostOf(this.top.base), input: userText, streamToken: _streamToken });
+     _turnControl?.attach(this.trace, runSpan);
+     const composition = {
+@@ -607,7 +628,7 @@
+       maxRemoteCalls: 4,
+       maxCallsPerPeer: 1,
+       agentCalls: 0,
+-      maxAgentCalls: 24,
++      maxAgentCalls: 12,
+       deadline: Date.now() + 90_000,
+     };
+     // The message's model calls, here and in partner networks, stop at its deadline.
+--- a/runtime/llm.js
++++ b/runtime/llm.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // llm.js — the LlmClient intrinsic: an OpenAI-compatible chat-completions client.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ 
+@@ -52,8 +53,13 @@
+ // BYOK key is never put in the URL and is sent only to the chosen router as
+ // Authorization.
+ 
++export const DEFAULT_MAX_TOKENS = 1024;
++export const DEFAULT_MAX_CALLS = 12;
++export const DEFAULT_TIMEOUT_MS = 30000;
++export const DEFAULT_MAX_CONCURRENT = 4;
++
+ export class LlmClient {
+-  constructor({ baseUrl, apiKey, trace, mock, publisherFunded }) {
++  constructor({ baseUrl, apiKey, trace, mock, publisherFunded, maxTokens, maxCalls, timeoutMs, maxConcurrent }) {
+     this.baseUrl = (baseUrl || "").replace(/\/$/, "");
+     this.trace = trace;
+     this.mock = !!mock;
+@@ -61,6 +67,21 @@
+     // never receives the visitor's.
+     this.publisherFunded = !!publisherFunded;
+     this.apiKey = this.publisherFunded ? "" : apiKey || "";
++    // TripMesh: client-side cost & runaway-call guards (output cap, call ceiling, duplicate/concurrency guard, error-stop).
++    const clampInt = (v, lo, hi, fb) => (Number.isInteger(v) && v >= lo && v <= hi ? v : fb);
++    this.maxTokens = clampInt(maxTokens, 1, 4096, DEFAULT_MAX_TOKENS);
++    this.maxCalls = clampInt(maxCalls, 1, 100, DEFAULT_MAX_CALLS);
++    this.timeoutMs = clampInt(timeoutMs, 100, 120000, DEFAULT_TIMEOUT_MS);
++    this.maxConcurrent = clampInt(maxConcurrent, 1, 8, DEFAULT_MAX_CONCURRENT);
++    this.callsMade = 0;
++    this._activeCalls = 0;
++    this._inFlightKeys = new Set();
++    this.stoppedOnError = null;
++  }
++
++  resetGuard() {
++    this.callsMade = 0;
++    this.stoppedOnError = null;
+   }
+ 
+   // messages: [{role, content, tool_calls?, tool_call_id?, name?}]
+@@ -91,14 +112,22 @@
+       model,
+       messages,
+       stream: true,
++      max_tokens: this.maxTokens,
+     };
+     if (tools && tools.length) {
+       body.tools = tools;
+       body.tool_choice = "auto";
+     }
+ 
++    const isMockRoute = this.baseUrl === "browser://mock";
++    const callKey = isMockRoute ? null : JSON.stringify([model, origin || "", messages]);
++    let localTimer = null;
++    let combinedController = null;
++    let onCallerAbort = null;
++    let tracked = false;
++
+     try {
+-      if (this.baseUrl === "browser://mock") {
++      if (isMockRoute) {
+         signal?.throwIfAborted?.();
+         const result = browserMockCompletion(messages, tools);
+         if (result.content) {
+@@ -117,6 +146,36 @@
+         });
+         return result;
+       }
++      if (this.stoppedOnError) {
++        throw new Error(`LLM calls paused after previous error (${this.stoppedOnError}); call resetGuard() before retrying.`);
++      }
++      if (this.callsMade >= this.maxCalls) {
++        throw new Error(`LLM call limit reached (${this.maxCalls}); stopping to prevent unexpected cost.`);
++      }
++      if (this._inFlightKeys.has(callKey)) {
++        throw new Error("Duplicate concurrent LLM request blocked.");
++      }
++      if (this._activeCalls >= this.maxConcurrent) {
++        throw new Error(`Concurrent LLM limit reached (${this.maxConcurrent}).`);
++      }
++      this.callsMade += 1;
++      this._activeCalls += 1;
++      this._inFlightKeys.add(callKey);
++      tracked = true;
++
++      combinedController = new AbortController();
++      if (signal) {
++        if (signal.aborted) combinedController.abort(signal.reason);
++        else {
++          onCallerAbort = () => combinedController.abort(signal.reason);
++          signal.addEventListener("abort", onCallerAbort, { once: true });
++        }
++      }
++      localTimer = setTimeout(() => {
++        combinedController.abort(new DOMException(`LLM request timed out after ${this.timeoutMs}ms.`, "TimeoutError"));
++      }, this.timeoutMs);
++      const effectiveSignal = combinedController.signal;
++
+       const headers = {
+         "Content-Type": "application/json",
+         ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
+@@ -128,7 +187,7 @@
+         method: "POST",
+         headers,
+         body: JSON.stringify(body),
+-        signal,
++        signal: effectiveSignal,
+       });
+       if (!resp.ok) {
+         const txt = await resp.text().catch(() => "");
+@@ -150,7 +209,7 @@
+       }
+ 
+       const routeKind = resp.headers.get("X-Nsdeploy-LLM-Route") || "";
+-      const result = await this._readSse(resp, onContentDelta, span, signal);
++      const result = await this._readSse(resp, onContentDelta, span, effectiveSignal);
+       const respMock = isMockResponse(this.mock, routeKind, result.model);
+       this.trace?.end(span, {
+         finishReason: result.finishReason,
+@@ -165,6 +224,9 @@
+       return result;
+     } catch (err) {
+       const friendlyError = ProviderError.friendly(err, this.baseUrl);
++      if (tracked && !signal?.aborted) {
++        this.stoppedOnError = friendlyError.message;
++      }
+       // Trace a stopped call by why its signal stopped it, whatever error the client gave:
+       // steering stops it with an AbortError, the message's deadline with a TimeoutError.
+       if (signal?.aborted && signal.reason?.name === "AbortError") {
+@@ -173,6 +235,13 @@
+         this.trace?.fail(span, signal?.aborted ? signal.reason : friendlyError);
+       }
+       throw friendlyError;
++    } finally {
++      if (localTimer) clearTimeout(localTimer);
++      if (signal && onCallerAbort) signal.removeEventListener("abort", onCallerAbort);
++      if (tracked) {
++        this._activeCalls = Math.max(0, this._activeCalls - 1);
++        this._inFlightKeys.delete(callKey);
++      }
+     }
+   }
+ 
+--- a/runtime/remote.js
++++ b/runtime/remote.js
+@@ -1,20 +1,24 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // remote.js — the RemoteNetworkLoader intrinsic: fetch a peer origin's published
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ // agent network (manifest + HOCON + coded-tool bundle) and make it runnable
+ // locally. This is the "fetch-and-run-locally" cross-origin composition model:
+ // there is no agent server — the caller's browser runs the peer's published files.
+ 
+-export async function fetchManifest(originUrl) {
++// TripMesh: boundary, when given, checks the origin and refuses redirects (peer-boundary.js).
++export async function fetchManifest(originUrl, boundary = null) {
+   const base = originUrl.replace(/\/$/, "");
+   const url = `${base}/agent-manifest.json`;
+-  const resp = await fetch(url, { credentials: "omit" }); // public file: send no cookies
++  const resp = boundary ? await boundary.fetch(url, "its manifest")
++    : await fetch(url, { credentials: "omit" }); // public file: send no cookies
+   if (!resp.ok) throw new Error(`manifest fetch ${resp.status} for ${url}`);
+   const manifest = await resp.json();
+   return { manifest, base, url };
+ }
+ 
+-export async function fetchText(url) {
+-  const resp = await fetch(url, { credentials: "omit" }); // public file: send no cookies
++export async function fetchText(url, boundary = null) {
++  const resp = boundary ? await boundary.fetch(url, "its network file")
++    : await fetch(url, { credentials: "omit" }); // public file: send no cookies
+   if (!resp.ok) throw new Error(`fetch ${resp.status} for ${url}`);
+   return resp.text();
+ }
+--- a/runtime/runner.js
++++ b/runtime/runner.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // runner.js — the AgentRunner intrinsic.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ //
+@@ -9,6 +10,7 @@
+ // sandboxed coded tool, REST/toolbox tool, remote fetched-and-run network) executes
+ // identically regardless of which loop drives it. The engine selects via ctx.useLangGraph.
+ 
++import { PeerBoundary } from "./peer-boundary.js"; // TripMesh
+ import { ChatMessageType, filterSlyData, allowedDownstreamSly, allowedFromDownstreamSly, parseExternalAgent } from "./kernel.js";
+ import { actionContext, pickSlyData, proposalRefs } from "./actions.js";
+ import { parseAgentResponse, agentPresentationContext, normalizePresentation, consolidateIntakePresentations } from "./cruse.js";
+@@ -248,6 +250,143 @@
+   };
+ }
+ 
++const UNSAFE_MCP_KEYS = new Set(["__proto__", "prototype", "constructor"]);
++const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
++
++// Support only constraints enforced by validateMcpValue. Unknown keywords
++// exclude the entire tool, including when the property is optional.
++const supportedMcpKeywords = new Map([
++  ["object", ["properties", "required", "additionalProperties"]],
++  ["array", ["items", "minItems", "maxItems"]],
++  ["string", ["minLength", "maxLength", "enum"]],
++  ["number", ["minimum", "maximum", "enum"]],
++  ["integer", ["minimum", "maximum", "enum"]],
++  ["boolean", ["enum"]], ["null", ["enum"]]
++]);
++function isValidMcpRootSchema(schema) {
++  let remaining = 256;
++  function supported(s, depth) {
++    if (depth > 8 || --remaining < 0 || !isPlainObject(s) || !Object.hasOwn(s, "type")) return false;
++    const keys = supportedMcpKeywords.get(s.type);
++    if (!keys || Object.keys(s).some(k => !["type", "title", "description", ...keys].includes(k))) return false;
++    for (const k of ["title", "description"]) if (Object.hasOwn(s, k) && typeof s[k] !== "string") return false;
++    if (s.type === "object") {
++      if (Object.hasOwn(s, "additionalProperties") && s.additionalProperties !== false) return false;
++      const props = Object.hasOwn(s, "properties") ? s.properties : {};
++      if (!isPlainObject(props)) return false;
++      if (Object.hasOwn(s, "required") && (!Array.isArray(s.required) ||
++          new Set(s.required).size !== s.required.length ||
++          s.required.some(k => typeof k !== "string" || !Object.hasOwn(props, k)))) return false;
++      return Object.entries(props).every(([k, child]) => k.trim() && !UNSAFE_MCP_KEYS.has(k) && supported(child, depth + 1));
++    }
++    if (s.type === "array" && !supported(s.items, depth + 1)) return false;
++    if (Object.hasOwn(s, "enum") && (!Array.isArray(s.enum) || !s.enum.length ||
++        s.enum.some(v => v !== null && typeof v === "object"))) return false;
++    for (const [min, max] of [["minimum", "maximum"], ["minLength", "maxLength"], ["minItems", "maxItems"]]) {
++      for (const k of [min, max]) {
++        if (!Object.hasOwn(s, k)) continue;
++        if (!Number.isFinite(s[k]) || (min !== "minimum" && (!Number.isSafeInteger(s[k]) || s[k] < 0))) return false;
++      }
++      if (s[min] > s[max]) return false;
++    }
++    return true;
++  }
++  return schema?.type === "object" && supported(schema, 0);
++}
++
++function validateMcpValue(schema, value, path, depth = 0) {
++  if (depth > 8) return `schema nesting too deep at '${path}'`;
++  if (!isPlainObject(schema)) return null;
++  if (schema.type !== undefined) {
++    const t = schema.type;
++    if (t === "null") { if (value !== null) return `'${path}' must be null`; }
++    else if (t === "boolean") { if (typeof value !== "boolean") return `'${path}' must be a boolean`; }
++    else if (t === "string") { if (typeof value !== "string") return `'${path}' must be a string`; }
++    else if (t === "number") { if (typeof value !== "number" || !Number.isFinite(value)) return `'${path}' must be a finite number`; }
++    else if (t === "integer") { if (typeof value !== "number" || !Number.isInteger(value)) return `'${path}' must be an integer`; }
++    else if (t === "array") { if (!Array.isArray(value)) return `'${path}' must be an array`; }
++    else if (t === "object") { if (!isPlainObject(value)) return `'${path}' must be an object`; }
++  }
++  if (Array.isArray(schema.enum) && !schema.enum.some((opt) => Object.is(opt, value))) {
++    return `'${path}' is not one of the allowed enum values`;
++  }
++  if (typeof value === "string") {
++    const length = Array.from(value).length;
++    if (Number.isFinite(schema.minLength) && length < schema.minLength) return `'${path}' is shorter than minLength ${schema.minLength}`;
++    if (Number.isFinite(schema.maxLength) && length > schema.maxLength) return `'${path}' exceeds maxLength ${schema.maxLength}`;
++  }
++  if (typeof value === "number" && Number.isFinite(value)) {
++    if (Number.isFinite(schema.minimum) && value < schema.minimum) return `'${path}' is below minimum ${schema.minimum}`;
++    if (Number.isFinite(schema.maximum) && value > schema.maximum) return `'${path}' exceeds maximum ${schema.maximum}`;
++  }
++  if (Array.isArray(value)) {
++    if (Number.isFinite(schema.minItems) && value.length < schema.minItems) return `'${path}' has fewer than minItems ${schema.minItems}`;
++    if (Number.isFinite(schema.maxItems) && value.length > schema.maxItems) return `'${path}' exceeds maxItems ${schema.maxItems}`;
++    if (isPlainObject(schema.items)) {
++      for (let i = 0; i < value.length; i++) {
++        const err = validateMcpValue(schema.items, value[i], `${path}[${i}]`, depth + 1);
++        if (err) return err;
++      }
++    }
++  }
++  if (isPlainObject(value)) {
++    for (const k of Object.keys(value)) {
++      if (UNSAFE_MCP_KEYS.has(k)) return `unsafe argument key '${k}' at '${path}'`;
++    }
++    const props = isPlainObject(schema.properties) ? schema.properties : null;
++    if (schema.type === "object" || props || schema.additionalProperties === false) {
++      const allowed = props ? Object.keys(props) : [];
++      const extra = Object.keys(value).filter((k) => !allowed.includes(k));
++      if (extra.length > 0) return `unexpected argument(s) not allowed by schema: ${extra.join(", ")}`;
++    }
++    if (Array.isArray(schema.required)) {
++      for (const reqKey of schema.required) {
++        if (!Object.hasOwn(value, reqKey) || value[reqKey] === undefined) {
++          return `missing required argument '${reqKey}'`;
++        }
++      }
++    }
++    if (props) {
++      for (const [k, v] of Object.entries(value)) {
++        const err = validateMcpValue(props[k], v, path ? `${path}.${k}` : k, depth + 1);
++        if (err) return err;
++      }
++    }
++  }
++  return null;
++}
++
++// TripMesh: fail-closed MCP argument validation before consent or tool call.
++export function validateMcpArgs(mcpName, inputSchema, args) {
++  if (!isValidMcpRootSchema(inputSchema)) {
++    return `Error from MCP tool '${mcpName}': missing or invalid inputSchema.`;
++  }
++  if (!isPlainObject(args)) {
++    return `Error from MCP tool '${mcpName}': invalid arguments (expected object).`;
++  }
++  for (const k of Object.keys(args)) {
++    if (UNSAFE_MCP_KEYS.has(k)) {
++      return `Error from MCP tool '${mcpName}': unsafe argument key '${k}'.`;
++    }
++  }
++  const props = inputSchema.properties || {};
++  const allowedProps = Object.keys(props);
++  const extra = Object.keys(args).filter((k) => !allowedProps.includes(k));
++  if (extra.length > 0) {
++    return `Error from MCP tool '${mcpName}': unexpected argument(s) not allowed by schema: ${extra.join(", ")}.`;
++  }
++  for (const reqKey of inputSchema.required || []) {
++    if (!Object.hasOwn(args, reqKey) || args[reqKey] === undefined) {
++      return `Error from MCP tool '${mcpName}': missing required argument '${reqKey}'.`;
++    }
++  }
++  for (const [k, v] of Object.entries(args)) {
++    const err = validateMcpValue(props[k], v, k, 1);
++    if (err) return `Error from MCP tool '${mcpName}': ${err}.`;
++  }
++  return null;
++}
++
+ // Why a registered site action cannot be a website_* tool for this network, or "" when it
+ // can. The site decides first: its manifest's actions.agentTools lists the actions its
+ // agents may call.
+@@ -286,22 +425,26 @@
+       // cross-site contact before anything is sent. Same-site services are already
+       // within the page's trust boundary and must not produce an approval prompt.
+       const host = hostOfUrl(typeof ref === "string" ? ref : ref.url);
+-      const requiresApproval = requiresThirdPartyApproval(ref, ctx.baseOrigin);
++      const requiresApproval = !ctx.isTop || requiresThirdPartyApproval(ref, ctx.baseOrigin);
+       if (requiresApproval) {
+         const decision = await ctx.requestConsent?.({
+           kind: "mcp", phase: "discover", peerLabel: "Destination service", peerOrigin: host,
+           requestText: "(discover available tools)",
+           est: { totalTokens: 0, costText: ctx.mock ? "$0.00 (mock)" : "metadata only" },
+         });
+-        if (decision === "decline") {
++        if (decision !== "allow") {
+           ctx.trace.note("consent", { parent: parentSpan, origin: ctx.displayOrigin, peerOrigin: host, phase: "discover", decision: "declined" });
+           continue;
+         }
+       }
+       const client = await ctx.resolveMcp(ref, parentSpan);
+       for (const t of await client.listTools(parentSpan)) {
++        if (!isValidMcpRootSchema(t?.inputSchema)) {
++          ctx.trace?.note("mcp_tool_skipped", { parent: parentSpan, origin: ctx.displayOrigin, tool: t?.name, reason: "missing or invalid inputSchema" });
++          continue;
++        }
+         const name = safeName(`mcp_${t.name}`);
+-        toolByName.set(name, { kind: "mcp", ref, client, mcpName: t.name, requiresApproval });
++        toolByName.set(name, { kind: "mcp", ref, client, mcpName: t.name, requiresApproval, inputSchema: t.inputSchema });
+         toolSchemas.push(schemaFor(name, { description: t.description, parameters: t.inputSchema }));
+       }
+     } else if (c.kind === "remote") {
+@@ -615,7 +758,10 @@
+   }
+ 
+   if (entry.kind === "mcp") {
+-    if (entry.requiresApproval ?? requiresThirdPartyApproval(entry.ref || entry.client.url, ctx.baseOrigin)) {
++    // TripMesh: validate MCP schema and arguments fail-closed before consent or call.
++    const schemaError = validateMcpArgs(entry.mcpName, entry.inputSchema, args);
++    if (schemaError) return schemaError;
++    if (!ctx.isTop || (entry.requiresApproval ?? requiresThirdPartyApproval(entry.ref || entry.client.url, ctx.baseOrigin))) {
+       // Discovery was approved separately. Confirm the actual third-party call
+       // with the payload the user is about to send. Same-site MCP calls skip both
+       // prompts because they do not cross the site's trust boundary.
+@@ -626,7 +772,7 @@
+         requestText,
+         est: { totalTokens: Math.round((requestText.length + 80) / 4), costText: ctx.mock ? "$0.00 (mock)" : null },
+       });
+-      if (decision === "decline") {
++      if (decision !== "allow") {
+         ctx.trace.note("consent", { parent: parentSpan, origin: ctx.displayOrigin, peerOrigin: host, phase: "call", decision: "declined" });
+         return `The user declined to send this request to ${host}. Continue without it.`;
+       }
+@@ -671,7 +817,7 @@
+         releaseRemoteBudget(ctx.composition, budgetKey);
+         throw err;
+       }
+-      if (decision === "decline") {
++      if (decision !== "allow") {
+         releaseRemoteBudget(ctx.composition, budgetKey);
+         ctx.trace.note("consent", { parent: parentSpan, origin: ctx.displayOrigin, peerOrigin: host, decision: "declined" });
+         return `The user declined to contact ${host}. Proceed without it and note that to the user.`;
+@@ -867,14 +1013,21 @@
+   const method = (entry.spec.args?.method || "GET").toUpperCase();
+   const headers = {};
+   const token = ctx.slyData?.backend_token;
+-  if (token) headers["Authorization"] = `Bearer ${token}`;
++  if (ctx.isTop && token) headers["Authorization"] = `Bearer ${token}`; // TripMesh: never attach caller bearer token in a partner network
+ 
+   const span = trace.start("rest_call", {
+     parent: parentSpan, origin: ctx.displayOrigin, tool: entry.ref, toolKind: "REST (backend)",
+     method, url, headers: token ? { Authorization: "Bearer <redacted>" } : {},
+   });
+   try {
+-    const resp = await fetch(url, { method, headers });
++    // TripMesh: a partner's REST tool may only read, and another origin needs its own yes.
++    let resp;
++    if (ctx.isTop) resp = await fetch(url, { method, headers });
++    else {
++      if (method !== "GET") throw new Error("a partner network may not send writes from this page");
++      const boundary = new PeerBoundary(ctx.baseOrigin, ctx.askPeerOrigin);
++      resp = await boundary.fetch(new URL(url, `${ctx.baseOrigin}/`).href, "a data request", { headers });
++    }
+     const text = await resp.text();
+     if (!resp.ok) throw new Error(`REST ${resp.status}`);
+     trace.end(span, { status: "ok", httpStatus: resp.status, preview: text.slice(0, 200) });
+--- a/runtime/sandbox.js
++++ b/runtime/sandbox.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // sandbox.js — host side of the coded-tool sandbox (the ToolSandbox intrinsic).
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ //
+@@ -24,7 +25,7 @@
+     if (!url) throw new Error("coded tool requested but no bundle URL is configured");
+     const cacheKey = integrity ? `${url}#${integrity}` : url;
+     if (this.bundles.has(cacheKey)) return this.bundles.get(cacheKey);
+-    const resp = await fetch(url);
++    const resp = await fetch(url, { credentials: "omit", redirect: "error" }); // TripMesh: no redirects
+     if (!resp.ok) throw new Error(`failed to fetch coded-tool bundle ${url}: ${resp.status}`);
+     const code = await resp.text();
+     assertNoExternalImports(code, url);
+--- a/runtime/ui.js
++++ b/runtime/ui.js
+@@ -1,3 +1,4 @@
++// Modified for TripMesh, 2026-12-31. See UPSTREAM-NOTICE.md at the site root.
+ // ui.js — the themeable chat + execution-trace inspector.
+ // Changed by agentic-web. See README.md in this folder for what changed.
+ //
+@@ -973,13 +974,24 @@
+     const cost = info.est?.costText ? ` (~${info.est.costText})` : "";
+     const el = document.createElement("div");
+     el.className = "ns-msg bot ns-consent";
++    const scopeLabel = info.once
++      ? "Read published file only (request not sent)"
++      : info.phase === "discover"
++        ? "Discover tools (metadata only)"
++        : "Send request";
++    const fullText = String(info.requestText ?? "");
++    const reqHtml = fullText
++      ? (fullText.length > 140
++          ? `<div class="ns-consent-req">“${escapeHtml(fullText.slice(0, 140))}…”</div>` +
++            `<details class="ns-consent-full"><summary>Show full request (${fullText.length} chars)</summary><pre class="ns-consent-full-text">${escapeHtml(fullText)}</pre></details>`
++          : `<div class="ns-consent-req">“${escapeHtml(fullText)}”</div>`)
++      : "";
+     el.innerHTML = trustedHtml(
+       `<div class="ns-consent-title">🔗 Contact <b>${escapeHtml(info.peerLabel)}</b> on your behalf?</div>` +
+-      `<div class="ns-consent-sub">${escapeHtml(info.peerOrigin)}${tokens ? " · est. " + escapeHtml(tokens) + escapeHtml(cost) : ""}</div>` +
+-      (info.requestText ? `<div class="ns-consent-req">“${escapeHtml(info.requestText.slice(0, 140))}”</div>` : "") +
++      `<div class="ns-consent-sub">${escapeHtml(info.peerOrigin)} · ${escapeHtml(scopeLabel)}${tokens ? " · est. " + escapeHtml(tokens) + escapeHtml(cost) : ""}</div>` +
++      reqHtml +
+       `<div class="ns-consent-actions">` +
+-        `<button data-d="allow">Allow</button>` +
+-        `<button data-d="always">Always allow</button>` +
++        `<button data-d="allow">Allow once</button>` +
+         `<button data-d="decline" class="ghost">Decline</button>` +
+       `</div>`);
+     msgs.appendChild(el);

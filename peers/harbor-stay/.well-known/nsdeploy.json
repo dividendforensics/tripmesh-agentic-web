@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "harbor_stay",
+      "front_man": "harbor_stay_host",
+      "aliases": [
+        "harbor_stay"
+      ],
+      "url": "harbor_stay"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

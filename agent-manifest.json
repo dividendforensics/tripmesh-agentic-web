@@ -6,7 +6,7 @@
       "name": "tripmesh_concierge",
       "front_man": "tripmesh_concierge",
       "hocon": "./tripmesh_concierge.network.json",
-      "description": "Privacy-first federated trip and retreat planner. Coordinates Harbor Stay and Hearth Table peer networks directly in your browser while keeping private budget, dietary allergies, and notes locked inside sly_data.",
+      "description": "Plans a sample coastal retreat with the Harbor Stay and Hearth Table partner networks while the visitor's budget, dietary labels and notes stay on this page. Synthetic demonstration data; no booking or payment.",
       "tags": [
         "travel",
         "privacy",
@@ -15,32 +15,26 @@
         "open-agentic-web"
       ],
       "sample_queries": [
-        "Plan a 2-night nut-free coastal retreat for 4 people under my private budget.",
-        "Check Harbor Stay quiet accessible rooms and Hearth Table vegan/gluten-free menu.",
-        "Connect to the official Open Agentic Web Challenge peer site and ask how it works."
+        "Plan a 2-night coastal retreat for 4 people and tell me if it fits my private budget.",
+        "Which Hearth Table dishes match my private dietary labels?",
+        "Add check-in at Cedar Garden Suite to Day 1 of my itinerary.",
+        "Can you book a real hotel room for me?"
       ]
     }
   ],
   "llm_router": {
-    "base_url": "browser://local",
+    "base_url": "https://api.otari.ai/api/v1",
     "mock": false,
-    "byok_router": "https://api.otari.ai/api/v1",
-    "supported_protocols": [
-      "gemini",
-      "openai-compatible",
-      "demo-offline"
-    ]
+    "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "./peers/harbor-stay",
-    "./peers/hearth-table",
     "https://dividendforensics.github.io",
     "https://worldwideagenticweb.org"
   ],
   "peer_policy": {
-    "mode": "consent-gated",
+    "mode": "closed",
     "deny_origins": [],
-    "note": "Every peer network request requires explicit visitor approval via a Consent Card. Private context (sly_data) is deny-by-default across all peer boundaries."
+    "note": "The site calls only the partner origins in allowed_peers, each after the visitor agrees on a card. Private page fields are never sent."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -67,20 +61,7 @@
         "url": "tripmesh_concierge"
       }
     ],
-    "imports": [
-      {
-        "alias": "harbor_stay",
-        "url": "./peers/harbor-stay/harbor_stay"
-      },
-      {
-        "alias": "hearth_table",
-        "url": "./peers/hearth-table/hearth_table"
-      },
-      {
-        "alias": "open_agentic_web",
-        "url": "https://worldwideagenticweb.org/wp-content/plugins/wwaw-agent-widget/assets/worldwide_agentic_web_widget/v1.0.9/worldwide_agentic_web_widget"
-      }
-    ],
+    "imports": [],
     "link_updates": {
       "mode": "browser-local"
     }
@@ -99,9 +80,12 @@
     "agentTools": [
       "get_trip_state",
       "add_itinerary_item",
-      "update_private_vault",
       "save_demo_hold",
-      "export_trip_plan"
-    ]
+      "export_trip_plan",
+      "get_public_demo_scope",
+      "check_private_budget",
+      "match_private_diet"
+    ],
+    "bridge": "./bridge/action-bridge.html"
   }
 }

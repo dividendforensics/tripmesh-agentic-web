@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "hearth_table",
+  "front_man": "hearth_table_chef",
+  "available": false,
+  "reason": "Static bundle."
+}

@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "tripmesh_concierge",
+  "front_man": "tripmesh_concierge",
+  "available": false,
+  "reason": "Static browser-first deployment; zero server-side secret storage."
+}

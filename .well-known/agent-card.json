@@ -2,7 +2,7 @@
   "name": "TripMesh Concierge",
   "description": "Privacy-first federated trip and retreat planner running entirely in the browser with deny-by-default sly_data isolation and consent-gated peer discovery.",
   "url": "https://dividendforensics.github.io/tripmesh-agentic-web/",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "capabilities": {
     "streaming": false,
     "pushNotifications": false,

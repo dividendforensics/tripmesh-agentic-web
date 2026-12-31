@@ -59,10 +59,13 @@ class AgenticConsentInspector extends HTMLElement {
    * Shows an interactive Consent Card and resolves with "approve-once" | "allow-origin" | "decline".
    */
   requestConsent(detail) {
-    return new Promise((resolve) => {
+    // One card at a time, so a new request never replaces the one being read.
+    const turn = (this._consentTail ?? Promise.resolve()).then(() => new Promise((resolve) => {
       this._pendingConsent = { ...detail, resolve };
       this._render();
-    });
+    }));
+    this._consentTail = turn;
+    return turn;
   }
 
   _resolveConsent(decision) {
@@ -82,11 +85,14 @@ class AgenticConsentInspector extends HTMLElement {
           <div class="consent-title">Permission Required · External Peer</div>
           <div class="consent-meta"><strong>Network:</strong> <code>${escapeHtml(this._pendingConsent.networkName)}</code></div>
           <div class="consent-meta"><strong>Origin:</strong> <code>${escapeHtml(this._pendingConsent.origin)}</code></div>
+          <div class="consent-meta"><strong>GET:</strong> <code>${escapeHtml(this._pendingConsent.manifestUrl || this._pendingConsent.origin)}</code></div>
+          <div class="consent-meta">Public metadata only. A manifest read includes its same-origin definition. No private values or credentials sent.</div>
+          <div class="consent-meta"><strong>Field scope:</strong> ${escapeHtml((this._pendingConsent.scope || []).join(", ") || "none")}</div>
           <div class="consent-meta"><strong>Purpose:</strong> ${escapeHtml(this._pendingConsent.purpose)}</div>
           <div class="consent-meta"><strong>Blocked from peer:</strong> ${(this._pendingConsent.redactedKeys || []).map((k) => `<span class="tag red">${escapeHtml(k)}</span>`).join(" ") || `<span class="muted">none</span>`}</div>
           <div class="consent-actions">
             <button data-decision="approve-once" class="btn primary">Allow Once</button>
-            <button data-decision="allow-origin" class="btn ghost">Trust Origin</button>
+            <button data-decision="allow-origin" class="btn ghost">Allow this read for this tab</button>
             <button data-decision="decline" class="btn danger">Decline</button>
           </div>
         </div>`
@@ -167,6 +173,7 @@ class AgenticConsentInspector extends HTMLElement {
         <div class="section-label">Step Budget · ${this._stepUsed} / ${this._stepMax}</div>
         <div class="meter"><div class="meter-fill"></div></div>
         ${consentHtml}
+        <button type="button" class="btn ghost" id="forget-reads">Revoke saved reads</button>
         ${redactedHtml}
         <div class="section-label">Cross-Origin Trace</div>
         <div class="trace">${traceHtml}</div>
@@ -174,9 +181,14 @@ class AgenticConsentInspector extends HTMLElement {
       </div>
     `;
 
+    const pending = this._pendingConsent;
     for (const btn of this.shadowRoot.querySelectorAll("[data-decision]")) {
-      btn.addEventListener("click", () => this._resolveConsent(btn.getAttribute("data-decision")));
+      btn.addEventListener("click", () => { if (pending === this._pendingConsent) this._resolveConsent(btn.getAttribute("data-decision")); });
     }
+    this.shadowRoot.getElementById("forget-reads")?.addEventListener("click", () => {
+      this.dispatchEvent(new CustomEvent("revoke-reads"));
+      this._resolveConsent("decline");
+    });
     const copyBtn = this.shadowRoot.getElementById("copy-embed");
     if (copyBtn) {
       copyBtn.addEventListener("click", async () => {

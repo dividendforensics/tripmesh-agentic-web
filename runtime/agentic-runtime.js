@@ -46,11 +46,23 @@ export function validateNetwork(network, expectedFrontMan) {
 
   const names = tools.map((t) => t?.name).filter((n) => typeof n === "string");
   const uniqueNames = new Set(names);
-  check("network-unique", "Unique agent names", names.length === uniqueNames.size && names.length > 0, "Each agent in tools[] must have a unique name.");
+  check("network-unique", "Unique agent names", names.length === uniqueNames.size && names.length === tools.length && names.length > 0 && names.every(n => n.trim()), "Each agent in tools[] must have a unique name.");
 
   if (expectedFrontMan) {
     check("network-front-man", "Front agent exists", uniqueNames.has(expectedFrontMan), `front_man '${expectedFrontMan}' must exist in tools[].`);
   }
+
+  const missing = tools.flatMap((agent) => (Array.isArray(agent?.tools) ? agent.tools : [])
+    .filter(ref => {
+      if (typeof ref !== "string") return true;
+      if (uniqueNames.has(ref)) return false;
+      try {
+        const url = new URL(ref);
+        return url.protocol !== "https:" || !ref.startsWith("https://") || url.pathname === "/" ||
+          !!(url.username || url.password || url.search || url.hash);
+      } catch { return true; }
+    }).map(ref => typeof ref === "string" ? ref : "[invalid reference]"));
+  check("network-references", "Every listed tool is defined", missing.length === 0, missing.length ? `Not defined: ${missing.join(", ")}.` : "Every tool name is defined here or is a full partner URL.");
 
   const frontAgent = expectedFrontMan
     ? tools.find((t) => t?.name === expectedFrontMan)
@@ -81,11 +93,23 @@ export function validateNetwork(network, expectedFrontMan) {
  * A peer URL's final path component is the requested network name, and the
  * preceding path is the site base hosting `agent-manifest.json`.
  */
+function requireSafeContactUrl(value, baseHref, { peerReference = false } = {}) {
+  const url = new URL(value, baseHref);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new Error("Peer contacts require HTTPS (except loopback development).");
+  }
+  if (url.username || url.password || url.hash || (peerReference && url.search)) {
+    throw new Error("Peer URLs may not contain credentials, fragments, or reference query parameters.");
+  }
+  return url;
+}
+
 export function resolvePeerReference(peerUrl, baseHref = "https://example.invalid/") {
   if (typeof peerUrl !== "string" || peerUrl.trim().length === 0) {
     throw new Error("Peer URL must be a non-empty string.");
   }
-  const absolute = new URL(peerUrl.trim(), baseHref);
+  const absolute = requireSafeContactUrl(peerUrl.trim(), baseHref, { peerReference: true });
   const segments = absolute.pathname.split("/").filter(Boolean);
   if (segments.length === 0) {
     throw new Error(`Peer URL '${peerUrl}' is missing a network name path segment.`);
@@ -130,9 +154,11 @@ export class AgenticWebRuntime {
     this.maxSteps = options.maxSteps ?? 10;
     this.maxDepth = options.maxDepth ?? 3;
     this.maxPeerCalls = options.maxPeerCalls ?? 5;
-    this.allowedOrigins = new Set(options.allowedOrigins ?? []);
-    this.requestConsent = options.requestConsent ?? (async () => "approve-once");
-    this.requestWriteConfirmation = options.requestWriteConfirmation ?? (async () => true);
+    // An origin alone never grants a read, an outbound message or a write.
+    this.readGrants = new Set();
+    this.grantVersion = 0;
+    this.requestConsent = options.requestConsent ?? (async () => "decline");
+    this.requestWriteConfirmation = options.requestWriteConfirmation ?? (async () => false);
     this.onTrace = options.onTrace ?? (() => undefined);
     this.onBudget = options.onBudget ?? (() => undefined);
     this.baseHref = options.baseHref ?? (globalThis.location?.href ?? "http://127.0.0.1:8090/");
@@ -151,6 +177,12 @@ export class AgenticWebRuntime {
     return event;
   }
 
+  revokeReadGrants() {
+    this.grantVersion += 1;
+    this.readGrants.clear();
+    this.emit("peer.consent.revoked", "Cleared saved read permissions and invalidated pending requests.");
+  }
+
   resetBudgets() {
     this.stepCount = 0;
     this.peerCallCount = 0;
@@ -163,6 +195,11 @@ export class AgenticWebRuntime {
     if (this.stepCount > this.maxSteps) {
       throw new Error(`Execution budget exceeded (${this.maxSteps} steps) at ${label}.`);
     }
+  }
+
+  async askRead(detail) {
+    try { return await this.requestConsent(detail); }
+    catch { return "decline"; }
   }
 
   async inspectPeer(peerUrl, options = {}) {
@@ -182,23 +219,34 @@ export class AgenticWebRuntime {
     }
 
     const purpose = options.purpose ?? `Fetch manifest and network definition for '${ref.networkName}'.`;
-    if (!this.allowedOrigins.has(ref.origin)) {
+    const fields = options.allowedSlyFields ?? [];
+    if (!Array.isArray(fields) || fields.some(f => typeof f !== "string" || !f.trim() || f === "*") ||
+        typeof purpose !== "string" || !purpose.trim()) {
+      return { ok: false, declined: true, ref, reason: "Invalid scope for a public read." };
+    }
+    const version = this.grantVersion;
+    const revoked = () => version !== this.grantVersion;
+    const stopped = { ok: false, declined: true, revoked: true, ref, reason: "Permission expired. Start a new request." };
+    const scope = [...new Set(fields)].sort();
+    const readKey = JSON.stringify(["manifest GET", ref.origin, ref.siteBase, ref.networkName, scope, purpose, options.requestPreview ?? purpose]);
+    if (!this.readGrants.has(readKey)) {
       this.emit("peer.consent.requested", `Consent requested for ${ref.networkName} (${ref.origin}).`, {
         origin: ref.origin,
         networkName: ref.networkName,
         purpose,
         redactedKeys
       });
-      const decision = await this.requestConsent({
+      const decision = await this.askRead({
         origin: ref.origin,
         networkName: ref.networkName,
         manifestUrl: ref.manifestUrl,
         purpose,
         requestPreview: options.requestPreview ?? purpose,
         redactedKeys,
-        sharedFields: Object.keys(forwarded)
+        sharedFields: [], scope: [...scope]
       });
-      if (decision === "decline") {
+      if (revoked()) return stopped;
+      if (decision !== "approve-once" && decision !== "allow-origin") {
         this.emit("peer.consent.denied", `Visitor declined contact with ${ref.origin} (${ref.networkName}).`, {
           origin: ref.origin,
           networkName: ref.networkName
@@ -206,7 +254,7 @@ export class AgenticWebRuntime {
         return { ok: false, declined: true, ref, reason: "The user declined contact with this peer origin." };
       }
       if (decision === "allow-origin") {
-        this.allowedOrigins.add(ref.origin);
+        this.readGrants.add(readKey);
       }
       this.emit("peer.consent.approved", `Visitor approved ${ref.networkName} (${decision}).`, {
         origin: ref.origin,
@@ -222,11 +270,21 @@ export class AgenticWebRuntime {
     this.consumeStep(`peer:${ref.networkName}`);
 
     const startMs = Date.now();
-    const manifestRes = await this.fetchImpl(ref.manifestUrl, {
-      method: "GET",
-      mode: "cors",
-      credentials: "omit"
-    });
+    if (revoked()) return stopped;
+    let manifestRes;
+    try {
+      manifestRes = await this.fetchImpl(ref.manifestUrl, {
+        method: "GET",
+        mode: "cors",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error"
+      });
+    } catch (error) {
+      if (revoked()) return stopped;
+      throw error;
+    }
+    if (revoked()) return stopped;
     if (!manifestRes.ok) {
       this.emit("peer.error", `Failed to fetch ${ref.manifestUrl} (HTTP ${manifestRes.status}).`, {
         origin: ref.origin,
@@ -234,7 +292,14 @@ export class AgenticWebRuntime {
       });
       return { ok: false, ref, reason: `HTTP ${manifestRes.status} fetching agent-manifest.json` };
     }
-    const manifest = await manifestRes.json();
+    let manifest;
+    try {
+      manifest = await manifestRes.json();
+    } catch (error) {
+      if (revoked()) return stopped;
+      throw error;
+    }
+    if (revoked()) return stopped;
     const manifestCheck = validateManifest(manifest);
 
     // Exact network name match per MVP Profile 0.3 §3.2 item 5
@@ -253,16 +318,65 @@ export class AgenticWebRuntime {
       };
     }
 
-    const networkUrl = new URL(entry.hocon, ref.siteBase).toString();
-    const netRes = await this.fetchImpl(networkUrl, {
-      method: "GET",
-      mode: "cors",
-      credentials: "omit"
-    });
+    let definition;
+    try {
+      definition = requireSafeContactUrl(entry.hocon, ref.siteBase);
+    } catch (error) {
+      return { ok: false, ref, manifest, manifestCheck, reason: String(error.message) };
+    }
+    const networkUrl = definition.toString();
+    // A manifest may legitimately publish its network on another origin. Its
+    // authority is not the visitor's consent to contact that second origin.
+    const definitionKey = JSON.stringify(["definition GET", readKey, networkUrl]);
+    if (definition.origin !== ref.origin && !this.readGrants.has(definitionKey)) {
+      const definitionPurpose = `Load network definition for '${ref.networkName}' from a different origin declared in its manifest.`;
+      this.emit("peer.consent.requested", `Consent requested for network definition at ${definition.origin}.`, {
+        origin: definition.origin, networkName: ref.networkName, purpose: definitionPurpose, redactedKeys
+      });
+      const decision = await this.askRead({
+        origin: definition.origin, networkName: ref.networkName, manifestUrl: networkUrl,
+        purpose: definitionPurpose, requestPreview: definitionPurpose, redactedKeys, sharedFields: [], scope: []
+      });
+      if (revoked()) return stopped;
+      if (decision !== "approve-once" && decision !== "allow-origin") {
+        this.emit("peer.consent.denied", "Visitor declined the network definition's separate origin.", {
+          origin: definition.origin, networkName: ref.networkName
+        });
+        return { ok: false, declined: true, ref, manifest, manifestCheck, reason: "The user declined the separate network definition origin." };
+      }
+      if (decision === "allow-origin") this.readGrants.add(definitionKey);
+      this.emit("peer.consent.approved", "Visitor approved the separate network definition origin.", {
+        origin: definition.origin, networkName: ref.networkName, decision
+      });
+    }
+    // Do not silently contact a redirect target whose origin has not been
+    // approved. The peer must supply a direct URL instead.
+    if (revoked()) return stopped;
+    let netRes;
+    try {
+      netRes = await this.fetchImpl(networkUrl, {
+        method: "GET",
+        mode: "cors",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error"
+      });
+    } catch (error) {
+      if (revoked()) return stopped;
+      throw error;
+    }
+    if (revoked()) return stopped;
     if (!netRes.ok) {
       return { ok: false, ref, manifest, manifestCheck, reason: `HTTP ${netRes.status} fetching network definition` };
     }
-    const network = await netRes.json();
+    let network;
+    try {
+      network = await netRes.json();
+    } catch (error) {
+      if (revoked()) return stopped;
+      throw error;
+    }
+    if (revoked()) return stopped;
     const networkCheck = validateNetwork(network, entry.front_man);
     const latencyMs = Date.now() - startMs;
 
@@ -289,16 +403,28 @@ export class AgenticWebRuntime {
     };
   }
 
-  async executeLocalAction(actionDef, handler, args) {
+  async executeLocalAction(actionDef, handler, args, options = {}) {
     this.consumeStep(`action:${actionDef.name}`);
-    if (actionDef.effect === "write") {
-      const approved = await this.requestWriteConfirmation({
+    args = structuredClone(args);
+    if (actionDef.effect !== "read") {
+      const confirmation = {
         actionName: actionDef.name,
         purpose: actionDef.purpose,
         effect: actionDef.effect,
-        args
-      });
-      if (!approved) {
+        args: structuredClone(args)
+      };
+      if (options?.localDetails && typeof options.localDetails === "object" && !Array.isArray(options.localDetails)) {
+        confirmation.localDetails = options.localDetails;
+      }
+      const grantAtConfirm = this.grantVersion;
+      const approved = await Promise.resolve().then(() => this.requestWriteConfirmation(confirmation)).catch(() => false);
+      if (grantAtConfirm !== this.grantVersion) {
+        this.emit("action.cancelled", `Permission revoked while waiting for write action '${actionDef.name}'.`, {
+          actionName: actionDef.name
+        });
+        return { ok: false, cancelled: true, revoked: true, reason: "Permission revoked while waiting for confirmation." };
+      }
+      if (approved !== true) {
         this.emit("action.cancelled", `Visitor declined write action '${actionDef.name}'.`, {
           actionName: actionDef.name
         });
@@ -312,60 +438,5 @@ export class AgenticWebRuntime {
       ok: Boolean(result?.ok)
     });
     return result;
-  }
-
-  async callByokLlm({ router, apiKey, model, systemPrompt, userPrompt }) {
-    if (!apiKey || router === "demo") {
-      return null;
-    }
-    if (router === "gemini") {
-      const targetModel = model || "gemini-3-flash-preview";
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
-      const res = await this.fetchImpl(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.4 }
-        })
-      });
-      if (!res.ok) {
-        throw new Error(`Gemini API returned HTTP ${res.status}. Check key or free-tier quota.`);
-      }
-      const data = await res.json();
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    }
-
-    const baseUrl =
-      router === "otari"
-        ? "https://api.otari.ai/api/v1"
-        : router === "ollama"
-          ? "http://127.0.0.1:11434/v1"
-          : "https://api.openai.com/v1";
-    const endpoint = `${baseUrl}/chat/completions`;
-    const headers = { "Content-Type": "application/json" };
-    if (router !== "ollama") {
-      headers.Authorization = `Bearer ${apiKey}`;
-    }
-    const res = await this.fetchImpl(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: model || (router === "otari" ? "alibaba/qwen3.8-flash" : "gpt-4o-mini"),
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt }
-        ]
-      })
-    });
-    if (!res.ok) {
-      throw new Error(`LLM router (${router}) returned HTTP ${res.status}.`);
-    }
-    const data = await res.json();
-    return data?.choices?.[0]?.message?.content ?? "";
   }
 }

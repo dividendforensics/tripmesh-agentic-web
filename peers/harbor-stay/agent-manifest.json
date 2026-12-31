@@ -7,7 +7,12 @@
       "front_man": "harbor_stay_host",
       "hocon": "./harbor_stay.network.json",
       "description": "Independent coastal guesthouse network exposing room inventory, step-free accessibility details, quiet-wing ratings, and simulated room holds.",
-      "tags": ["lodging", "coastal", "accessibility", "peer-network"],
+      "tags": [
+        "lodging",
+        "coastal",
+        "accessibility",
+        "peer-network"
+      ],
       "sample_queries": [
         "Which quiet step-free rooms fit 4 guests for 2 nights?",
         "Compare rates for Cedar Suite and Lantern Loft."
@@ -15,7 +20,7 @@
     }
   ],
   "llm_router": {
-    "base_url": "browser://local",
+    "base_url": "https://api.otari.ai/api/v1",
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
@@ -31,12 +36,16 @@
       {
         "network": "harbor_stay",
         "front_man": "harbor_stay_host",
-        "aliases": ["harbor_stay"],
+        "aliases": [
+          "harbor_stay"
+        ],
         "url": "harbor_stay"
       }
     ],
     "imports": [],
-    "link_updates": { "mode": "browser-local" }
+    "link_updates": {
+      "mode": "browser-local"
+    }
   },
   "deployment": {
     "mode": "static",
@@ -46,6 +55,18 @@
   "actions": {
     "version": 1,
     "module": "./site-actions.js",
-    "agentTools": ["list_rooms", "check_availability", "create_room_hold"]
+    "agentTools": [
+      "list_rooms",
+      "check_availability",
+      "create_room_hold"
+    ],
+    "bridge": "./bridge/action-bridge.html"
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "harbor_stay",
+    "front_man": "harbor_stay_host",
+    "available": false,
+    "reason": "Static bundle."
   }
 }

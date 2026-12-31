@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "harbor_stay",
+  "front_man": "harbor_stay_host",
+  "available": false,
+  "reason": "Static bundle."
+}
